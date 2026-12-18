@@ -310,8 +310,13 @@ private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController,
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer { alpha = phase(progress(), 0f, 0.45f) }
-                        .shadow(30.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow),
+                        .graphicsLayer {
+                            shadowElevation = 30.dp.toPx() * phase(progress(), 0f, 0.45f)
+                            this.shape = shape
+                            clip = false
+                            ambientShadowColor = card.glow
+                            spotShadowColor = card.glow
+                        },
                 )
             }
             Box(
@@ -352,7 +357,7 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
                 val p = progress()
                 val e = phase(p, 0f, 0.6f)
                 val bar = Rect(Offset.Zero, size)
-                val from = if (dock != Rect.Zero && mine != Rect.Zero) dock.translate(-mine.left, -mine.top) else null
+                val from = if (dock.width > 1f && dock.height > 1f && mine != Rect.Zero) dock.translate(-mine.left, -mine.top) else null
                 val r = if (from != null) androidx.compose.ui.geometry.lerp(from, bar, e) else bar
                 val startRadius = from?.let { minOf(it.width, it.height) / 2f } ?: 18.dp.toPx()
                 val radius = startRadius + (18.dp.toPx() - startRadius) * e
@@ -361,7 +366,9 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
                 card.dockBorder?.let {
                     val b = (1f - e) * a
                     if (b > 0.01f) {
-                        drawRoundRect(it.copy(alpha = it.alpha * b), topLeft = r.topLeft, size = r.size, cornerRadius = CornerRadius(radius), style = Stroke(2.dp.toPx()))
+                        // (Inside the edge, as the dock's border is)
+                        val inset = r.deflate(1.dp.toPx())
+                        drawRoundRect(it.copy(alpha = it.alpha * b), topLeft = inset.topLeft, size = inset.size, cornerRadius = CornerRadius((radius - 1.dp.toPx()).coerceAtLeast(0f)), style = Stroke(2.dp.toPx()))
                     }
                 }
             }
@@ -488,7 +495,7 @@ private fun DrawerBody(
         Column(Modifier.fillMaxSize()) {
             // The search says which tab you're in (the rail only shows icons)
             val hint = if (tab.id == "all") "Search" else "Search ${tab.name}"
-            CardSearchBar(query, card, startWithSearch, hint, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp), onClose) { query = it }
+            CardSearchBar(query, card, startWithSearch, hint, Modifier.padding(12.dp), onClose) { query = it }
             // The same gap at the bottom as around the search bar
             Row(Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp)) {
                 if (look.tabs != TabMode.NONE || shortcuts.isNotEmpty()) {
@@ -591,7 +598,10 @@ private fun TabRail(
     val onSelected = card?.let { Ink.on(kotlin.math.sqrt(it.secondary.luminance())) }
     // On the card each one slides in from the left in turn as the drawer opens
     val progress = LocalDrawerProgress.current
-    fun slideIn(i: Int) = Modifier.opening(progress, card != null, 0.26f + i * 0.045f, 0.3f, fromX = (-72).dp)
+    // (A long rail spreads its turns over the same time, so every item is in place when the drawer is open)
+    val count = tabs.size + (if (canAdd) 1 else 0) + shortcuts.size
+    val step = minOf(0.045f, 0.4f / count.coerceAtLeast(1))
+    fun slideIn(i: Int) = Modifier.opening(progress, card != null, 0.26f + i * step, 0.3f, fromX = (-72).dp)
     Column(
         Modifier
             .fillMaxHeight()

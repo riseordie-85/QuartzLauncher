@@ -878,10 +878,10 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             LocalDrawerProgress provides progress,
         ) {
             Box(
-                // The home card fades as the drawer card turns black over it (read while drawing, so the animation
-                // doesn't recompose the home screen every frame)
+                // The home card stays until the drawer card has turned black over it (read while drawing, so the
+                // animation doesn't recompose the home screen every frame)
                 Modifier.fillMaxSize().graphicsLayer {
-                    if (cardLook) alpha = 1f - phase(if (drag.active) 0f else swap.value, 0f, 0.45f)
+                    if (cardLook) alpha = 1f - phase(if (drag.active) 0f else swap.value, 0.4f, 0.05f)
                 },
             ) {
                 HomeLayout(screen, vm, drag, showHint = false)
@@ -945,7 +945,9 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             // There from the moment it starts opening until it has finished closing
             val shown by remember { derivedStateOf { drawerOpen || swap.value > 0f } }
             if (shown) {
-                CompositionLocalProvider(LocalDrawerProgress provides progress, LocalCardDockRect provides dockRect) { drawerContent() }
+                // (No dock: the search bar just fades in where it is)
+                val from = if (look.dockPosition == DockPosition.NONE) Rect.Zero else dockRect
+                CompositionLocalProvider(LocalDrawerProgress provides progress, LocalCardDockRect provides from) { drawerContent() }
             }
         } else {
             AnimatedVisibility(
