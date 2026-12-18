@@ -2,6 +2,16 @@
 
 Phase 9 (in progress): first run and setup polish, on phase 8 widgets and weather, phase 7 icons and badges, phase 6 app drawer and search, phase 5 dock styling, the phase 4 wallpaper engine, phase 3 folders and gestures, phase 2 layout engine and phase 1 settings.
 
+## Version 2: the card look (in progress, on the v2-card branch)
+
+A simpler look, after Quartz Lore: the home screen and the app drawer are each one rounded card over the blurred wallpaper.
+
+- **Home card:** colors picked from the wallpaper the way Lore picks a cover's (primary and secondary), as a linear, radial or four-corner blend, or your own. Light or dark tint and blur around it (Off, Some, More, Most), and a drop shadow that's a glow in the card's color or a plain dark shadow. A solid pill dock in the secondary color (or your own), with an optional border, at the bottom, left or right.
+- **Top bar (always on):** search, the weather, the weather and search, the date, or your own words (a quote, say), the last two with or without search.
+- **Drawer card:** swipe up and the dock morphs into the search bar, the tabs slide in from the left and the letters ripple in; closing shrinks the card back into the top bar. The chosen tab sits on the secondary color.
+- **Side by side:** unfolded (and on tablets, if you turn it on), the drawer card stays open on one half and the cover screen's home card is on the other. The top bar leaves search out there, since the drawer's search is right beside it.
+- **Icons and folders:** one look everywhere: Shape, Standard (as the app drew it), Minimal (one color on a plate in the secondary color or your own) or an icon pack, each with an optional border (icons with no shape get a border around their own outline). Folders match the icons or take one color, and any folder can have its own (⋯ › Color).
+
 ## Phase 9: what's new (so far)
 
 - **Choose your Home Screen:** setup opens on a carousel of ten ready-made home screens (Crystal, Clean, Midnight, Paper, Tide, Liberl Sky, Midnight Orbment, Bracer Crimson, Septium Mist, Pure Septium & Brass), each drawn live in this screen's shape with its real wallpaper, widget, icons and dock. **Use** one, then answer a couple of practical questions (fold carry-over and which half, the grid) and you're done. **Start from scratch** (customize every detail) walks through every question, look included; **Import from backup** reads a settings file.
