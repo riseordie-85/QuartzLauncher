@@ -15,6 +15,7 @@ A simpler look, after Quartz Lore: the home screen and the app drawer are each o
 - **Settings and setup in a dark card:** like the drawer, rising in over the blurred home screen; screens slide in from the right and panels fade up; the card's secondary color is the accent. Slimmer: no old dock, drawer or icon styles. Setup asks for the wallpaper, then styles the home card and the icons with live previews.
 - **Weather page in a card:** in the home card's colors, with a black top bar and darker panels; switching places slides.
 - **Theme files version 2:** carry the card look; version 1 files still load.
+- **The old look is gone:** the card is the only home screen, dock and drawer. Dock styles (shapes, patterns, gradients, edge light, glass), old icon styles, drawer styles and sizes, the swap handle and their settings screens are deleted. Widget panels are rounded panels like the dock.
 - **Icons and folders:** one look everywhere: Shape, Standard (as the app drew it), Minimal (one color on a plate in the secondary color or your own) or an icon pack, each with an optional border (icons with no shape get a border around their own outline). Folders match the icons or take one color, and any folder can have its own (⋯ › Color).
 
 ## Phase 9: what's new (so far)
