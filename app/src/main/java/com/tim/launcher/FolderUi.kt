@@ -157,9 +157,11 @@ fun FolderIconView(folder: Folder, vm: HomeViewModel, size: Dp, showLabel: Boole
     val store = remember { SettingsStore.get(context) }
     val slot = LocalIconSlot.current
     val spec by remember(slot) { IconRender.specState(store, slot) }
+    // Its own color, or the one for every folder, or the icons' look
+    val tileSpec = IconRender.folderSpec(spec, store, folder.color)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
       Box {
-        FolderTile(spec, size) { ink, inset ->
+        FolderTile(tileSpec, size) { ink, inset ->
             when (style) {
                 FolderIcon.PLAIN -> Icon(Icons.Rounded.Folder, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.56f))
                 FolderIcon.BADGE -> Icon(badgeIcon(folder.badge), contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.52f))
@@ -465,6 +467,8 @@ private fun FolderRowOptions(folder: Folder, vm: HomeViewModel, onClose: () -> U
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var badges by remember { mutableStateOf(false) }
+    var colors by remember { mutableStateOf(false) }
+    if (colors) FolderColorDialog(folder, vm) { colors = false }
     Box(Modifier.size(56.dp), contentAlignment = Alignment.Center) {
         Box(
             Modifier.size(40.dp).clip(CircleShape).background(LocalLabelColor.current.copy(alpha = 0.12f)).clickable { menu = true },
@@ -473,6 +477,7 @@ private fun FolderRowOptions(folder: Folder, vm: HomeViewModel, onClose: () -> U
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
             DropdownMenuItem(text = { Text("Badge") }, onClick = { menu = false; badges = true })
+            DropdownMenuItem(text = { Text("Color") }, onClick = { menu = false; colors = true })
             DropdownMenuItem(text = { Text("Remove folder", color = Q.Danger) }, onClick = {
                 menu = false
                 vm.dissolveFolder(folder.id)
@@ -536,6 +541,54 @@ private fun FolderRowOptions(folder: Folder, vm: HomeViewModel, onClose: () -> U
     }
 }
 
+/**
+ * This folder's own color: the card's two colors, a few plain ones, or "Like the others", which goes back to the
+ * setting for every folder (matching your icons, or the one color picked in Settings › Icons and folders).
+ */
+@Composable
+private fun FolderColorDialog(folder: Folder, vm: HomeViewModel, onDone: () -> Unit) {
+    val card = LocalCardStyle.current
+    val choices: List<Int> = (
+        listOfNotNull(card?.colors?.firstOrNull()?.toArgb(), card?.secondary?.toArgb()) + listOf(
+            0xFF000000, 0xFFFFFFFF, 0xFFE53935, 0xFFFB8C00, 0xFFFDD835, 0xFF43A047,
+            0xFF00ACC1, 0xFF1E88E5, 0xFF8E24AA, 0xFFD81B60,
+        ).map { it.toInt() }
+        ).distinct()
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = { Text("Folder color") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val following = folder.color == null
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (following) Q.Accent.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f))
+                        .clickable { vm.setFolderColor(folder.id, null) }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) { Text("Like the other folders", color = Color.White) }
+                choices.chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { c ->
+                            val on = folder.color == c
+                            Box(
+                                Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(c))
+                                    .border(if (on) 3.dp else 1.dp, if (on) Q.Accent else Color.White.copy(alpha = 0.3f), CircleShape)
+                                    .clickable { vm.setFolderColor(folder.id, c) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDone) { Text("Done") } },
+    )
+}
+
 /** Folder name (tap to rename) and a menu for the badge and removing the folder. */
 @Composable
 private fun FolderHeader(folder: Folder, vm: HomeViewModel, onClose: () -> Unit) {
@@ -544,6 +597,8 @@ private fun FolderHeader(folder: Folder, vm: HomeViewModel, onClose: () -> Unit)
     var text by remember(folder.id) { mutableStateOf(folder.name) }
     var menu by remember { mutableStateOf(false) }
     var badges by remember { mutableStateOf(false) }
+    var colors by remember { mutableStateOf(false) }
+    if (colors) FolderColorDialog(folder, vm) { colors = false }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(36.dp))
@@ -586,6 +641,7 @@ private fun FolderHeader(folder: Folder, vm: HomeViewModel, onClose: () -> Unit)
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; text = folder.name; editing = true })
                     DropdownMenuItem(text = { Text("Badge") }, onClick = { menu = false; badges = !badges })
+                    DropdownMenuItem(text = { Text("Color") }, onClick = { menu = false; colors = true })
                     DropdownMenuItem(text = { Text("Remove folder", color = Q.Danger) }, onClick = {
                         menu = false
                         vm.dissolveFolder(folder.id)

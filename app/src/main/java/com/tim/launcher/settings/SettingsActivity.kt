@@ -28,7 +28,7 @@ import com.tim.launcher.ui.Q
 import com.tim.launcher.ui.QuartzTheme
 import com.tim.launcher.wizard.SetupWizard
 
-enum class Route { MAIN, HOME, DOCK, DRAWER, DRAWER_TAB, APPEARANCE, THEMES, CARD, FONTS, WIDGETS, WALLPAPER, GESTURES, PRIVACY, ABOUT, WIZARD }
+enum class Route { MAIN, HOME, DOCK, DRAWER, DRAWER_TAB, APPEARANCE, THEMES, CARD, ICONS, FONTS, WIDGETS, WALLPAPER, GESTURES, PRIVACY, ABOUT, WIZARD }
 
 /** Quartz settings and the setup wizard, shown as a frosted sheet over the wallpaper. */
 class SettingsActivity : ComponentActivity() {
@@ -100,6 +100,7 @@ class SettingsActivity : ComponentActivity() {
                             Route.APPEARANCE -> AppearanceSettings(ctx)
                             Route.THEMES -> ThemesSettings(ctx)
                             Route.CARD -> CardSettings(ctx)
+                            Route.ICONS -> CardIconSettings(ctx)
                             Route.WIDGETS -> WidgetSettings(ctx)
                             Route.FONTS -> FontSettings(ctx)
                             Route.WALLPAPER -> WallpaperSettings(ctx)

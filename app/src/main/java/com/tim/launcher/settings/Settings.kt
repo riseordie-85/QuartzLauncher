@@ -160,13 +160,32 @@ enum class Level(val label: String, val amount: Float) { OFF("Off", 0f), SOME("S
 /** How the card's colors blend. */
 enum class CardGradient(val label: String) { LINEAR("Linear"), RADIAL("Radial"), CORNERS("Corners") }
 
-/** The bar across the top of the home card. */
-enum class TopBar(val label: String, val search: Boolean, val weather: Boolean) {
+/** The bar across the top of the home card: search, the weather, the date or your own words, each with or without search. */
+enum class TopBar(val label: String, val search: Boolean, val weather: Boolean, val date: Boolean = false, val words: Boolean = false) {
     OFF("Off", false, false),
     SEARCH("Search", true, false),
     WEATHER("Weather", false, true),
     WEATHER_SEARCH("Weather and search", true, true),
+    DATE("Date", false, false, date = true),
+    DATE_SEARCH("Date and search", true, false, date = true),
+    WORDS("Your own words", false, false, words = true),
+    WORDS_SEARCH("Your own words and search", true, false, words = true),
 }
+
+/** The card's shadow: a glow in its own first color (as Lore's), or a plain dark shadow. */
+enum class CardShadowStyle(val label: String) { GLOW("Glow"), SHADOW("Shadow") }
+
+/**
+ * How app icons look on the card. Shape: each app's icon cut to one shape. Standard: as the app drew it. Minimal: one
+ * color on a solid plate (the secondary color, or your own). Icon pack: a pack's icons. Any of them can have a border.
+ */
+enum class IconLook(val label: String) { SHAPE("Shape"), STANDARD("Standard"), MINIMAL("Minimal"), PACK("Icon pack") }
+
+/** How thick an icon's (and a folder's) border is, in dp at normal icon size. */
+enum class BorderWidth(val label: String, val dp: Float) { THIN("Thin", 1.5f), MEDIUM("Medium", 2.5f), THICK("Thick", 4f) }
+
+/** A folder's tile: like your icons, or a color of its own. (A folder can also have its own color.) */
+enum class FolderColorMode(val label: String) { MATCH("Match the icons"), COLOR("A color") }
 
 /** The four Meteocons styles: full color with depth, flat color, colored outlines, or one color (the widget's text). */
 enum class WeatherIconStyle(val label: String, val folder: String) {
@@ -319,6 +338,22 @@ object S {
     /** The drawer card open beside the home card: the unfolded screen (on unless turned off) and tablets (off unless on). */
     val cardSplitUnfolded = Setting("card.splitUnfolded", true, BoolCodec)
     val cardSplitTablet = Setting("card.splitTablet", false, BoolCodec)
+    val cardShadowStyle = Setting("card.shadowStyle", CardShadowStyle.GLOW, EnumCodec(CardShadowStyle.entries.toTypedArray()))
+    /** What the top bar says when it shows your own words (a quote, say). Empty shows the date. */
+    val topBarWords = Setting("card.topBarWords", "", StringCodec)
+    // Icons on the card (one look for the home screen, dock and drawer)
+    val cardIconLook = Setting("card.iconLook", IconLook.STANDARD, EnumCodec(IconLook.entries.toTypedArray()))
+    /** The shape for the Shape and Minimal looks. */
+    val cardIconShape = Setting("card.iconShape", IconShape.SQUIRCLE, EnumCodec(IconShape.entries.toTypedArray()))
+    /** Minimal icons' plate: the secondary color, unless you pick your own. */
+    val cardMinimalAuto = Setting("card.minimalAuto", true, BoolCodec)
+    val cardMinimalColor = Setting("card.minimalColor", 0xFF845EC2.toInt(), IntCodec)
+    val cardIconBorder = Setting("card.iconBorder", false, BoolCodec)
+    val cardIconBorderColor = Setting("card.iconBorderColor", 0xFF000000.toInt(), IntCodec)
+    val cardIconBorderWidth = Setting("card.iconBorderWidth", BorderWidth.MEDIUM, EnumCodec(BorderWidth.entries.toTypedArray()))
+    /** Folders match the icons, or all wear one color (each folder can still have its own). */
+    val cardFolderMode = Setting("card.folderMode", FolderColorMode.MATCH, EnumCodec(FolderColorMode.entries.toTypedArray()))
+    val cardFolderColor = Setting("card.folderColor", 0xFF845EC2.toInt(), IntCodec)
 
     // App drawer
     val drawerOpen = Setting("drawer.open", DrawerOpen.SWIPE, EnumCodec(DrawerOpen.entries.toTypedArray()))

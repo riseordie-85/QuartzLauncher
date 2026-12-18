@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -97,7 +98,12 @@ fun CardSettings(ctx: SettingsContext) {
                 )
             }
             RowDivider()
-            SettingRow("Drop shadow", "A soft shadow under the card") { Toggle(store[S.cardShadow]) { store.set(S.cardShadow, value = it) } }
+            SettingRow("Drop shadow", "Under the card") { Toggle(store[S.cardShadow]) { store.set(S.cardShadow, value = it) } }
+            if (store[S.cardShadow]) {
+                LabeledSegmented("Shadow", store[S.cardShadowStyle], CardShadowStyle.entries, {
+                    if (it == CardShadowStyle.GLOW) "Glow (the card's color)" else "Shadow (dark)"
+                }) { store.set(S.cardShadowStyle, value = it) }
+            }
         }
 
         SectionLabel("Card colors")
@@ -183,17 +189,50 @@ fun CardSettings(ctx: SettingsContext) {
 
         SectionLabel("Top bar")
         GlassPanel {
+            val bar = store[S.topBar].let { if (it == TopBar.OFF) TopBar.SEARCH else it }
             SettingRow("Shows", "Across the top of the card, on every page") {
-                Dropdown(store[S.topBar].let { if (it == TopBar.OFF) TopBar.SEARCH else it }, TopBar.entries - TopBar.OFF, { it.label }) {
+                Dropdown(bar, TopBar.entries - TopBar.OFF, { it.label }) {
                     store.set(S.topBar, value = it)
                 }
+            }
+            if (bar.words) {
+                RowDivider()
+                // Kept here while typing; saved as you go
+                var words by remember { mutableStateOf(store[S.topBarWords]) }
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    Text("Your words", color = Q.Text, fontSize = 16.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    OutlinedTextField(
+                        value = words,
+                        onValueChange = {
+                            words = it.take(90).replace('\n', ' ')
+                            store.set(S.topBarWords, value = words)
+                        },
+                        placeholder = { Text("A quote, a reminder, anything") },
+                        maxLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "Short words show big; longer ones get smaller and can take two lines. Left empty, the bar shows the date.",
+                        color = Q.TextDim,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+            if (bar.date || (bar.search && !bar.weather && !bar.words)) {
+                Text(
+                    if (bar.date) "The date needs nothing from the internet." else "Unfolded, with the drawer beside the home card, search-only shows the date (the drawer has the search).",
+                    color = Q.TextDim,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun <T> LabeledSegmented(title: String, selected: T, options: List<T>, label: (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> LabeledSegmented(title: String, selected: T, options: List<T>, label: (T) -> String, onSelect: (T) -> Unit) {
     Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
         Text(title, color = Q.Text, fontSize = 16.sp, modifier = Modifier.padding(bottom = 10.dp))
         Segmented(selected, options, label, onSelect = onSelect)

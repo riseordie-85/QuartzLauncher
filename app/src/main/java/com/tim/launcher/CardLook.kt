@@ -22,6 +22,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.tim.launcher.settings.CardShadowStyle
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import kotlinx.coroutines.delay
 import java.time.format.DateTimeFormatter
 import java.time.ZoneId
@@ -144,7 +147,8 @@ data class CardStyle(
                 colors = colors,
                 gradient = gradient,
                 shadow = store[S.cardShadow],
-                glow = colors[0],
+                // A glow in the card's own color, or a plain dark shadow
+                glow = if (store[S.cardShadowStyle] == CardShadowStyle.SHADOW) Color.Black else colors[0],
                 dock = dock,
                 dockBorder = if (store[S.cardDockBorder]) Color(store[S.cardDockBorderColor]) else null,
                 secondary = secondary,
@@ -175,6 +179,13 @@ fun cardTint(tint: CardTint, amount: Float): Color =
 object WallPalette {
     private const val SAVED = "card.palette"
     private val fallback = listOf(0xFFB9A6F2.toInt(), 0xFF7A5BD6.toInt())
+
+    /**
+     * The wallpaper's colors as last worked out, for what's drawn away from the home screen (minimal icons' plates
+     * are the secondary color). Null until they're first read or worked out.
+     */
+    var current by mutableStateOf<List<Int>?>(null)
+        private set
 
     fun of(bitmap: Bitmap): List<Int> {
         val swatches = Palette.from(bitmap).maximumColorCount(24).clearFilters().generate().swatches
@@ -251,8 +262,10 @@ object WallPalette {
     /** Kept, so the card has its colors from the first frame after Quartz starts. */
     fun saved(context: Context): List<Int>? = Prefs.get(context).getString(SAVED, null)
         ?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }
+        ?.also { if (current == null) current = it }
 
     fun save(context: Context, colors: List<Int>) {
+        if (colors.size == 2 && colors != current) current = colors
         Prefs.get(context).edit().putString(SAVED, colors.joinToString(",")).apply()
     }
 }
@@ -323,10 +336,12 @@ fun CardBackdrop(glass: WallCache.Glass?, tint: Color) {
 @Composable
 fun CardTopBar(bar: TopBar, onSearch: () -> Unit, onBounds: (Rect) -> Unit = {}, searchBeside: Boolean = false) {
     val context = LocalContext.current
+    val store = remember { SettingsStore.get(context) }
     // Beside the drawer card its search bar is right there, so this bar doesn't show a second one.
     // (Set to search only, it shows the date instead: nothing to look up, nothing leaves the phone.)
     val search = bar.search && !searchBeside
     val weather = bar.weather
+    val words = store[S.topBarWords].trim().takeIf { bar.words && it.isNotEmpty() }
     val today by produceState(LocalDate.now()) {
         while (true) {
             val next = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -334,7 +349,6 @@ fun CardTopBar(bar: TopBar, onSearch: () -> Unit, onBounds: (Rect) -> Unit = {},
             value = LocalDate.now()
         }
     }
-    val store = remember { SettingsStore.get(context) }
     val font = labelFont()
     val now = Weather.now
     val unit = store[S.weatherUnits]
@@ -360,20 +374,32 @@ fun CardTopBar(bar: TopBar, onSearch: () -> Unit, onBounds: (Rect) -> Unit = {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when {
-            weather && search -> {
-                // Place and temperatures together on the left; the search icon right at the end
+            weather -> {
+                // Place and temperatures together on the left (the search icon, if any, right at the end)
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Text(place, color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Spacer(Modifier.width(14.dp))
-                    Text(temps, color = Color.White, fontSize = big, fontFamily = font, maxLines = 1)
+                    Text(temps, color = Color.White, fontSize = big, fontWeight = if (search) FontWeight.Normal else FontWeight.Bold, fontFamily = font, maxLines = 1)
                 }
             }
-            weather -> {
-                Text(place, color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Spacer(Modifier.width(14.dp))
-                Text(temps, color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font, maxLines = 1)
+            words != null -> {
+                // A short line stays big; a longer one (a quote) gets smaller and can take two lines
+                val long = words.length > 26
+                Text(
+                    words,
+                    color = Color.White,
+                    fontSize = if (long) 15.sp else big,
+                    lineHeight = if (long) 18.sp else big * 1.2f,
+                    fontWeight = if (long) FontWeight.Medium else FontWeight.Bold,
+                    fontFamily = font,
+                    maxLines = if (long) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
             }
-            search -> Text("Search", color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font, modifier = Modifier.weight(1f))
+            // Search only, unless the drawer's search is right beside it
+            search && !bar.date && !bar.words -> Text("Search", color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font, modifier = Modifier.weight(1f))
+            // The date (also your own words before you've written any, and search only beside the drawer)
             else -> Text(
                 today.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")),
                 color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font,

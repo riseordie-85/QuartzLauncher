@@ -224,7 +224,7 @@ fun MainSettings(ctx: SettingsContext) {
             RowDivider()
             NavRow("Wallpaper", "Gradients, colors, photos, patterns", Icons.Rounded.Wallpaper) { ctx.go(Route.WALLPAPER) }
             RowDivider()
-            NavRow("Icons and badges", "Icon packs, shapes, styles, sizes, badges", Icons.Rounded.Palette) { ctx.go(Route.APPEARANCE) }
+            NavRow("Icons and folders", "Icon look, borders, folder colors, badges", Icons.Rounded.Palette) { ctx.go(Route.ICONS) }
             RowDivider()
             NavRow("Widgets", "Clocks, dates and weather: colors, font, places", Icons.Rounded.Widgets) { ctx.go(Route.WIDGETS) }
             RowDivider()

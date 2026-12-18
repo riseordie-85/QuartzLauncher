@@ -84,10 +84,10 @@ object SettingsSearch {
             Item("Card colors", "Home card", Route.CARD, "gradient linear radial corners from the wallpaper palette"),
             Item("Background blur", "Home card › Around the card", Route.CARD, "blur wallpaper behind the card"),
             Item("Tint", "Home card › Around the card", Route.CARD, "dark light dim wallpaper behind the card"),
-            Item("Drop shadow", "Home card › Around the card", Route.CARD, "shadow under the card"),
+            Item("Drop shadow", "Home card › Around the card", Route.CARD, "shadow glow under the card"),
             Item("Dock color and border", "Home card › Dock", Route.CARD, "dock color outline border"),
             Item("Secondary color", "Home card", Route.CARD, "minimal icons selected tab"),
-            Item("Top bar", "Home card", Route.CARD, "search weather bar header"),
+            Item("Top bar", "Home card", Route.CARD, "search weather date quote your own words text bar header"),
             Item("Drawer beside the home card", "Home card › Side by side", Route.CARD, "split unfolded tablet two cards side", { it.type == DeviceType.FOLDABLE || it.type == DeviceType.TABLET }),
 
             // Home screen
@@ -132,14 +132,13 @@ object SettingsSearch {
             Item("Cover screen wallpaper", "Wallpaper › Across both screens", Route.WALLPAPER, "fold separate stretched cover unfolded", fold),
 
             // Icons and badges
-            Item("Icons and badges", "Settings", Route.APPEARANCE, "appearance look"),
-            Item("Icon pack", "Icons and badges", Route.APPEARANCE, "get icon packs themed"),
-            Item("Icon shape", "Icons and badges", Route.APPEARANCE, "circle squircle square shape on every icon"),
-            Item("Icon style", "Icons and badges", Route.APPEARANCE, "minimal one color monochrome tint frosted gems rings paper neon"),
-            Item("Icon background", "Icons and badges", Route.APPEARANCE, "tile tint gradient pattern edge shadow"),
-            Item("Match icons everywhere", "Icons and badges", Route.APPEARANCE, "dock drawer same different"),
-            Item("Icon sizes", "Icons and badges", Route.APPEARANCE, "dock app drawer bigger smaller"),
-            Item("Notification badges", "Icons and badges", Route.APPEARANCE, "badges dot count color notification access"),
+            Item("Icons and folders", "Settings", Route.ICONS, "appearance look icons"),
+            Item("Icon look", "Icons and folders › Icons", Route.ICONS, "shape standard minimal one color monochrome plate secondary"),
+            Item("Icon pack", "Icons and folders › Icons", Route.ICONS, "get icon packs themed"),
+            Item("Icon shape", "Icons and folders › Icons", Route.ICONS, "circle squircle square teardrop hexagon"),
+            Item("Icon border", "Icons and folders › Border", Route.ICONS, "outline stroke line thickness"),
+            Item("Folder color", "Icons and folders › Folders", Route.ICONS, "folders match icons color"),
+            Item("Notification badges", "Icons and folders", Route.ICONS, "badges dot count color notification access"),
 
             // Widgets
             Item("Widgets", "Settings", Route.WIDGETS, "clock flip date calendar weather"),

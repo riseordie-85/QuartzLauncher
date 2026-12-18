@@ -37,7 +37,9 @@ object ThemeFile {
             listOf(
                 S.cardTint, S.cardTintLevel, S.cardBlur, S.cardShadow, S.cardGradient, S.cardColorsAuto,
                 S.cardColor1, S.cardColor2, S.cardColor3, S.cardColor4, S.cardDockAuto, S.cardDockColor, S.cardDockBorder,
-                S.cardDockBorderColor, S.cardSecondaryAuto, S.cardSecondary, S.topBar,
+                S.cardDockBorderColor, S.cardSecondaryAuto, S.cardSecondary, S.topBar, S.topBarWords, S.cardShadowStyle,
+                S.cardIconLook, S.cardIconShape, S.cardMinimalAuto, S.cardMinimalColor, S.cardIconBorder, S.cardIconBorderColor,
+                S.cardIconBorderWidth, S.cardFolderMode, S.cardFolderColor, S.iconPackHome,
             )
         ).distinct()
 

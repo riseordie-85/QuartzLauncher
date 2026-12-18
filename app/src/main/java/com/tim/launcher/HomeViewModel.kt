@@ -46,6 +46,8 @@ data class Folder(
     val items: List<String>,
     /** Badge icon name (see FolderBadges), shown with the "folder with badge" icon style. */
     val badge: String = "folder",
+    /** This folder's own tile color, or null to follow Settings › Icons (match the icons, or one color for all). */
+    val color: Int? = null,
 )
 
 const val FOLDER_PREFIX = "folder:"
@@ -501,7 +503,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             for (i in 0 until array.length()) {
                 val o = array.getJSONObject(i)
                 val items = o.getJSONArray("items").let { a -> (0 until a.length()).map { a.getString(it) } }
-                val folder = Folder(o.getString("id"), o.optString("name", "Folder"), items, o.optString("badge", "folder"))
+                val color = if (o.has("color")) o.optInt("color") else null
+                val folder = Folder(o.getString("id"), o.optString("name", "Folder"), items, o.optString("badge", "folder"), color)
                 folders[folder.id] = folder
             }
         }.onFailure { Diag.log("Couldn't read folders: ${it.message}") }
@@ -510,7 +513,9 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private fun saveFolders() {
         val array = JSONArray()
         folders.values.forEach { f ->
-            array.put(JSONObject().put("id", f.id).put("name", f.name).put("badge", f.badge).put("items", JSONArray(f.items)))
+            val o = JSONObject().put("id", f.id).put("name", f.name).put("badge", f.badge).put("items", JSONArray(f.items))
+            f.color?.let { o.put("color", it) }
+            array.put(o)
         }
         prefs.edit().putString(Prefs.L_FOLDERS, array.toString()).apply()
     }
@@ -609,6 +614,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val folder = folders[folderId] ?: return
         if (items == folder.items || items.size != folder.items.size || items.toSet() != folder.items.toSet()) return
         folders[folderId] = folder.copy(items = items)
+        saveFolders()
+    }
+
+    /** A folder's own tile color; null goes back to following the setting for every folder. */
+    fun setFolderColor(folderId: String, color: Int?) {
+        val folder = folders[folderId] ?: return
+        folders[folderId] = folder.copy(color = color)
         saveFolders()
     }
 

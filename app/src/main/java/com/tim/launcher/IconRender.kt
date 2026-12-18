@@ -42,6 +42,9 @@ import com.tim.launcher.settings.IconBackground
 import com.tim.launcher.settings.IconShape
 import com.tim.launcher.settings.IconStyle
 import com.tim.launcher.settings.S
+import com.tim.launcher.settings.FolderColorMode
+import com.tim.launcher.settings.StrokeStyle
+import com.tim.launcher.settings.IconLook
 import com.tim.launcher.settings.SettingsStore
 import com.tim.launcher.settings.Setting
 import com.tim.launcher.settings.orHome
@@ -116,42 +119,41 @@ object IconRender {
     /** The saved settings, read the way [Values] reads them (a dock preview from settings, say). */
     fun saved(store: SettingsStore): Values = Saved(store)
 
+    /**
+     * The card look's icons: one look for the home screen, dock and drawer ([slot] no longer matters). Shape cuts
+     * each icon to your shape, Standard leaves it as the app drew it, Minimal draws it in one color on a plate (the
+     * secondary color, or your own), Icon pack uses a pack. Any of them can have a border.
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun specFor(v: Values, slot: IconSlot): Spec {
-        val match = v.get(S.iconsMatch)
-        val pack = when {
-            match || slot == IconSlot.HOME -> v.get(S.iconPackHome)
-            slot == IconSlot.DOCK -> v.get(S.iconPackDock)
-            else -> v.get(S.iconPackDrawer)
+        val border = if (v.get(S.cardIconBorder)) {
+            StrokeSpec(StrokeStyle.SOLID, v.get(S.cardIconBorderColor), v.get(S.cardIconBorderWidth).dp)
+        } else {
+            StrokeSpec()
         }
-        // Dock and drawer have their own shape and style when icons don't match everywhere
-        val place = when {
-            match || slot == IconSlot.HOME -> null
-            slot == IconSlot.DOCK -> S.iconsDock
-            else -> S.iconsDrawer
+        val shape = v.get(S.cardIconShape).let { if (it == IconShape.SYSTEM) IconShape.SQUIRCLE else it }
+        return when (v.get(S.cardIconLook)) {
+            IconLook.STANDARD -> Spec("", IconShape.SYSTEM, false, IconStyle.DEFAULT, IconBackground.NONE, 0, stroke = border)
+            IconLook.SHAPE -> Spec("", shape, false, IconStyle.DEFAULT, IconBackground.NONE, 0, stroke = border)
+            IconLook.MINIMAL -> Spec("", shape, false, IconStyle.MINIMAL, IconBackground.COLOR, minimalColor(v), stroke = border)
+            IconLook.PACK -> Spec(v.get(S.iconPackHome), IconShape.SYSTEM, false, IconStyle.DEFAULT, IconBackground.NONE, 0, stroke = border)
         }
-        return Spec(
-            pack,
-            v.place(place?.shape, S.iconShape),
-            v.place(place?.force, S.iconForceShape),
-            v.place(place?.style, S.iconStyle),
-            v.place(place?.background, S.iconBackground),
-            v.place(place?.color, S.iconBgColor),
-            v.place(place?.color2, S.iconBgColor2),
-            v.place(place?.pattern, S.iconPattern),
-            v.place(place?.patternStrength, S.iconPatternStrength),
-            v.place(place?.edge, S.iconEdge),
-            v.place(place?.shadow, S.iconShadow),
-            patternSize = v.place(place?.patternSize, S.iconPatternSize),
-            gradient = v.place(place?.gradient, S.iconGradient),
-            patternWeight = v.place(place?.patternWeight, S.iconPatternWeight),
-            patternAnchor = v.place(place?.patternAnchor, S.iconPatternAnchor),
-            patternDark = v.place(place?.patternDark, S.iconPatternDark),
-            stroke = StrokeSpec(
-                v.place(place?.stroke, S.iconStroke),
-                v.place(place?.strokeColor, S.iconStrokeColor),
-                v.place(place?.strokeWidth, S.iconStrokeWidth),
-            ),
-        )
+    }
+
+    /** Minimal icons' plate: the secondary color (the wallpaper's, or the one you picked), unless you pick its own. */
+    fun minimalColor(v: Values): Int = when {
+        !v.get(S.cardMinimalAuto) -> v.get(S.cardMinimalColor)
+        v.get(S.cardSecondaryAuto) -> WallPalette.secondary(WallPalette.current ?: emptyList())
+        else -> v.get(S.cardSecondary)
+    }
+
+    /**
+     * A folder's tile style: like the icons around it, or on a color (the folder's own, else the one for every
+     * folder). On a color it keeps the icons' shape and border.
+     */
+    fun folderSpec(spec: Spec, store: SettingsStore, own: Int?): Spec {
+        val color = own ?: store[S.cardFolderColor].takeIf { store[S.cardFolderMode] == FolderColorMode.COLOR } ?: return spec
+        return spec.copy(background = IconBackground.COLOR, color = color, pattern = PatternStyle.NONE, edge = DockEdge.NONE)
     }
 
     /**
@@ -307,9 +309,11 @@ object IconRender {
         val drawn = drawIcon(context, app, spec, outline) ?: return null
         val icon = drawn.first
         if (drawn.second) {
-            // The pack's own picture: no rim along a shape it doesn't have, just its own shadow if you have one
+            // The pack's own picture: no rim along a shape it doesn't have, just its own shadow if you have one. A
+            // border follows the picture's own outline.
             asDrawn += cacheKey
-            return if (spec.shadow == IconShadow.NONE) icon else withShadow(icon, spec.shadow)
+            val bordered = if (spec.stroke.none) icon else borderAround(icon, spec.stroke)
+            return if (spec.shadow == IconShadow.NONE) bordered else withShadow(bordered, spec.shadow)
         }
         asDrawn -= cacheKey
         val plate = plateColor(spec)
@@ -324,10 +328,15 @@ object IconRender {
         // Only along an outline the icon really has: its background, your shape, or Android's mask for an app's own
         // icon. Not around a minimal icon's bare glyph, or an old-style icon that has no shape to follow.
         val hasOutline = plate != null || (spec.style == IconStyle.DEFAULT && (spec.shape != IconShape.SYSTEM || masked))
-        if (hasOutline) strokeInside(Canvas(icon), outline, spec.stroke)
-        if (spec.shadow == IconShadow.NONE) return icon
+        // An old-style icon (no shape to follow) still gets its border, around its own outline
+        val done = when {
+            hasOutline -> icon.also { strokeInside(Canvas(it), outline, spec.stroke) }
+            spec.style == IconStyle.DEFAULT && !spec.stroke.none -> borderAround(icon, spec.stroke)
+            else -> icon
+        }
+        if (spec.shadow == IconShadow.NONE) return done
         // Frosted glass is see-through: no shadow under it, or the glass goes murky
-        return withShadow(icon, spec.shadow, cut = if (spec.background == IconBackground.FROSTED) outline else null)
+        return withShadow(done, spec.shadow, cut = if (spec.background == IconBackground.FROSTED) outline else null)
     }
 
     /** Set while drawing an icon: its outline is Android's own mask for it (icons are drawn on one thread). */
@@ -349,6 +358,38 @@ object IconRender {
         val k = ((s - w) / s).coerceAtLeast(0.5f)
         inset.transform(android.graphics.Matrix().apply { setScale(k, k, s / 2f, s / 2f) })
         Strokes.draw(canvas, inset, stroke, w)
+    }
+
+    /**
+     * A border that follows the picture's own outline, for icons with no shape to trace (a pack's own picture, an
+     * old-style icon): the icon shrinks a little and a solid copy of its outline, in the border color, is laid
+     * around it. Recycles [icon].
+     */
+    private fun borderAround(icon: Bitmap, stroke: StrokeSpec): Bitmap {
+        val s = SIZE.toFloat()
+        val w = stroke.width * s / ICON_DP
+        val inner = (SIZE - 2f * w).coerceAtLeast(SIZE * 0.6f).toInt()
+        val small = Bitmap.createScaledBitmap(icon, inner, inner, true)
+        val alpha = small.extractAlpha()
+        val out = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val o = (SIZE - inner) / 2f
+        // Laid on a layer at full strength, then the layer takes the border color's own see-through, so the copies
+        // don't stack up darker where they overlap
+        val see = (stroke.color ushr 24) and 0xFF
+        val layer = canvas.saveLayerAlpha(null, see)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { color = stroke.color or (0xFF shl 24) }
+        val steps = 24
+        for (i in 0 until steps) {
+            val a = 2.0 * PI * i / steps
+            canvas.drawBitmap(alpha, o + (w * cos(a)).toFloat(), o + (w * sin(a)).toFloat(), paint)
+        }
+        canvas.restoreToCount(layer)
+        canvas.drawBitmap(small, o, o, Paint(Paint.FILTER_BITMAP_FLAG))
+        alpha.recycle()
+        small.recycle()
+        icon.recycle()
+        return out
     }
 
     /** A rim of light along [shape], at full strength whatever's under it, kept inside the shape. */
