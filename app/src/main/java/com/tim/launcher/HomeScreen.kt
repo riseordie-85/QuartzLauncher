@@ -59,6 +59,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -638,7 +640,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     )
     // Status and navigation bar icons follow what's behind them: dark on light glass or wallpaper
     val view = LocalView.current
-    val darkBars = (if (drawerOpen) look.onDrawer else Ink.on(aroundCard)) == Ink.Dark
+    // (With the card look the bars are over the tinted wallpaper around the cards, drawer open or not)
+    val darkBars = Ink.on(aroundCard) == Ink.Dark
     SideEffect {
         WindowCompat.getInsetsController(activity.window, view).apply {
             isAppearanceLightStatusBars = darkBars
@@ -852,20 +855,43 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         val liftDock = drawerShowing && LocalCardStyle.current == null && store[S.drawerBehindDock] && !store[S.drawerHideDock, scope] &&
             look.dockPosition != DockPosition.NONE && dockRect != Rect.Zero
 
+        // The card look swaps one card for the other: the home card eases back and fades as the drawer card comes up
+        // (it stays fully there while an app is carried out of the drawer onto it)
+        val cardLook = LocalCardStyle.current != null
+        val swap by animateFloatAsState(if (drawerOpen && cardLook) 1f else 0f, tween(CARD_SWAP_MS), label = "cardSwap")
+        val homeAway = if (drag.active) 0f else swap
+
         // Covered by the drawer or the page overview: the widgets underneath hold still
         CompositionLocalProvider(LocalWidgetsPaused provides (drawerOpen || overviewOpen), LocalDockHidden provides liftDock) {
-            HomeLayout(screen, vm, drag, showHint = false)
+            Box(
+                Modifier.fillMaxSize().graphicsLayer {
+                    alpha = 1f - homeAway
+                    scaleX = 1f - 0.05f * homeAway
+                    scaleY = 1f - 0.05f * homeAway
+                },
+            ) {
+                HomeLayout(screen, vm, drag, showHint = false)
+            }
         }
 
         AnimatedVisibility(
             visibleState = drawerVis,
-            enter = slideInVertically { it / 3 } + fadeIn(),
-            exit = slideOutVertically { it / 3 } + fadeOut(),
+            enter = if (cardLook) {
+                fadeIn(tween(CARD_SWAP_MS)) + scaleIn(tween(CARD_SWAP_MS), initialScale = 1.05f)
+            } else {
+                slideInVertically { it / 3 } + fadeIn()
+            },
+            exit = if (cardLook) {
+                fadeOut(tween(CARD_SWAP_MS)) + scaleOut(tween(CARD_SWAP_MS), targetScale = 1.05f)
+            } else {
+                slideOutVertically { it / 3 } + fadeOut()
+            },
         ) {
             // The drawer leaves the dock showing (unless you'd rather hide it), so it only covers the rest
             val density = LocalDensity.current
             val position = look.dockPosition
-            val keepDock = !store[S.drawerHideDock, scope] && position != DockPosition.NONE && dockRect != Rect.Zero
+            // (The drawer card takes the home card's whole place, dock and all)
+            val keepDock = !cardLook && !store[S.drawerHideDock, scope] && position != DockPosition.NONE && dockRect != Rect.Zero
             // The drawer can run under the dock instead of stopping at it; the dock is then drawn again on top
             val behindDock = keepDock && store[S.drawerBehindDock] && LocalCardStyle.current == null
             val gap = with(density) {

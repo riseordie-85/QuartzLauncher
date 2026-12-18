@@ -80,6 +80,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -171,6 +173,10 @@ private fun Dp.fit(min: Dp, max: Dp): Dp = coerceIn(minOf(min, max), max)
  */
 @Composable
 fun AppDrawer(vm: HomeViewModel, drag: DragController, look: DrawerLook, startWithSearch: Boolean, onClose: () -> Unit) {
+    LocalCardStyle.current?.let { card ->
+        CardDrawer(card, vm, drag, look, startWithSearch, onClose)
+        return
+    }
     val home = LocalHomeLook.current
     val ink = home.onDrawer
     // Once an app is picked up, the drawer stays invisible until it closes (no flash on drop)
@@ -246,6 +252,112 @@ fun AppDrawer(vm: HomeViewModel, drag: DragController, look: DrawerLook, startWi
     }
 }
 
+// ---- The card look ----
+
+/** The drawer card's color: black, like the top bar, so apps read well on any wallpaper. */
+private val CardDrawerColor = Color(0xFF0B0B0F)
+
+/** Set inside the drawer card: its search, tabs and letters take the card look's colors. */
+private val LocalDrawerCard = staticCompositionLocalOf<CardStyle?> { null }
+
+/**
+ * The drawer as a card: the same size and place as the home card, so opening it swaps one card for the other. Search
+ * across the top in the dock's color, your tabs and shortcuts down the left, apps in a grid or list, letters down the
+ * right.
+ */
+@Composable
+private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController, look: DrawerLook, startWithSearch: Boolean, onClose: () -> Unit) {
+    val ink = Color.White
+    // Once an app is picked up, the drawer stays invisible until it closes (no flash on drop)
+    var carried by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(CARD_RADIUS)
+    CompositionLocalProvider(
+        LocalLabelColor provides ink,
+        LocalIconSlot provides IconSlot.DRAWER,
+        LocalDrawerIconScale provides look.iconScale,
+        LocalGlass provides null,
+        LocalDrawerCard provides card,
+        LocalDockCover provides DockCover(),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = if (carried || drag.fromDrawer) 0f else 1f }
+                .windowInsetsPadding(WindowInsets.systemBars)
+                .padding(horizontal = 10.dp)
+                .padding(top = 6.dp, bottom = 8.dp),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(if (card.shadow) Modifier.shadow(30.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
+                    .clip(shape)
+                    .background(CardDrawerColor)
+                    // Taps inside don't close it, and long-presses don't reach the home screen underneath
+                    .pointerInput(Unit) { detectTapGestures { } },
+            ) {
+                DrawerBody(vm, drag, look.copy(railOnRight = false), ink, full = false, startWithSearch, onPickUp = { carried = true }, onClose = onClose)
+            }
+        }
+    }
+}
+
+/** The drawer card's search: a bar in the dock's color. Drag it down to close the drawer. */
+@Composable
+private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, modifier: Modifier, onClose: () -> Unit, onChange: (String) -> Unit) {
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(focus) { if (focus) runCatching { requester.requestFocus() } }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val ink = card.onDock
+    val font = labelFont()
+    val style = TextStyle(color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = font)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(card.dock)
+            .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy > 14f) onClose() } }
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                runCatching { requester.requestFocus() }
+                keyboard?.show()
+            }
+            .padding(start = 20.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) Text("Search", style = style)
+            BasicTextField(
+                value = query,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = style,
+                cursorBrush = SolidColor(ink),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(requester),
+            )
+        }
+        Icon(
+            if (query.isEmpty()) Icons.Rounded.Search else Icons.Rounded.Close,
+            contentDescription = if (query.isEmpty()) "Search" else "Clear",
+            tint = ink,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .clickable {
+                    if (query.isEmpty()) {
+                        runCatching { requester.requestFocus() }
+                        keyboard?.show()
+                    } else {
+                        onChange("")
+                    }
+                }
+                .padding(8.dp),
+        )
+    }
+}
+
 /** What one row of the drawer is: a heading or an app. */
 private sealed interface Entry {
     /** [key] is unique even if the same heading were to show twice. */
@@ -297,11 +409,35 @@ private fun DrawerBody(
         DrawerMemory.tab = id
         query = ""
     }
-    // Apps pinned under the tabs (ones since uninstalled just don't show)
-    val shortcuts = if (look.tabs == TabMode.NONE) emptyList() else DrawerTabs.shortcuts.mapNotNull { vm.apps[it] }
+    val card = LocalDrawerCard.current
+    // Apps pinned under the tabs (ones since uninstalled just don't show); the card shows them even without tabs
+    val shortcuts = if (look.tabs == TabMode.NONE && card == null) emptyList() else DrawerTabs.shortcuts.mapNotNull { vm.apps[it] }
     val openShortcut: (AppEntry) -> Unit = { app ->
         vm.launch(app, null)
         onClose()
+    }
+
+    // The card: search across the top, then the rail (tabs and shortcuts) beside the apps
+    if (card != null) {
+        Column(Modifier.fillMaxSize()) {
+            CardSearchBar(query, card, startWithSearch, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp), onClose) { query = it }
+            Row(Modifier.weight(1f).fillMaxWidth()) {
+                if (look.tabs != TabMode.NONE || shortcuts.isNotEmpty()) {
+                    TabRail(
+                        if (look.tabs == TabMode.NONE) emptyList() else tabs,
+                        tab.id, false, ink, look.tabs == TabMode.CUSTOM, shortcuts, openShortcut, onClose, pick,
+                    )
+                }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    if (query.isNotBlank()) {
+                        SearchResults(vm, drag, look, ink, query, onPickUp, onClose)
+                    } else {
+                        key(tab.id, look.view, look.scroll, look.sort, look.dividers) { AppsView(vm, drag, look, ink, tab, onPickUp, onClose) }
+                    }
+                }
+            }
+        }
+        return
     }
 
     // The dock covering part of the drawer (when it goes behind the dock): everything keeps clear of it, except the
@@ -380,14 +516,17 @@ private fun TabRail(
     onSelect: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    // On the card: no shading behind the rail, and the chosen tab sits on the secondary color
+    val card = LocalDrawerCard.current
+    val onSelected = card?.let { Ink.on(kotlin.math.sqrt(it.secondary.luminance())) }
     Column(
         Modifier
             .fillMaxHeight()
-            .width(if (wide) 176.dp else 60.dp)
-            .background(ink.copy(alpha = 0.05f))
+            .width(if (wide) 176.dp else if (card != null) 64.dp else 60.dp)
+            .background(if (card != null) Color.Transparent else ink.copy(alpha = 0.05f))
             .verticalScroll(rememberScrollState())
-            .padding(vertical = 12.dp, horizontal = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+            .padding(vertical = if (card != null) 4.dp else 12.dp, horizontal = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(if (card != null) 8.dp else 4.dp),
     ) {
         tabs.forEach { t ->
             val on = t.id == selected
@@ -395,13 +534,18 @@ private fun TabRail(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (on) ink.copy(alpha = 0.14f) else Color.Transparent)
+                    .background(if (on) card?.secondary ?: ink.copy(alpha = 0.14f) else Color.Transparent)
                     .clickable { onSelect(t.id) }
                     .padding(horizontal = if (wide) 12.dp else 0.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (wide) Arrangement.Start else Arrangement.Center,
             ) {
-                Icon(tabIcon(t.icon), contentDescription = t.name, tint = ink.copy(alpha = if (on) 1f else 0.7f), modifier = Modifier.size(22.dp))
+                Icon(
+                    tabIcon(t.icon),
+                    contentDescription = t.name,
+                    tint = if (on && onSelected != null) onSelected else ink.copy(alpha = if (on || card != null) 1f else 0.7f),
+                    modifier = Modifier.size(if (card != null) 26.dp else 22.dp),
+                )
                 if (wide) {
                     Spacer(Modifier.width(12.dp))
                     Text(
@@ -437,13 +581,18 @@ private fun TabRail(
         }
         // Shortcuts: apps that open straight from here, whichever tab is showing
         if (shortcuts.isNotEmpty()) {
-            Box(
-                Modifier
-                    .padding(horizontal = if (wide) 12.dp else 10.dp, vertical = 6.dp)
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(ink.copy(alpha = 0.14f)),
-            )
+            if (card != null) {
+                // The card leaves a gap instead of a line
+                if (tabs.isNotEmpty() || canAdd) Spacer(Modifier.height(28.dp))
+            } else {
+                Box(
+                    Modifier
+                        .padding(horizontal = if (wide) 12.dp else 10.dp, vertical = 6.dp)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(ink.copy(alpha = 0.14f)),
+                )
+            }
             shortcuts.forEach { app ->
                 Row(
                     Modifier
@@ -454,7 +603,7 @@ private fun TabRail(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (wide) Arrangement.Start else Arrangement.Center,
                 ) {
-                    StyledIcon(app, 28.dp, contentDescription = app.label)
+                    StyledIcon(app, if (card != null) 36.dp else 28.dp, contentDescription = app.label)
                     if (wide) {
                         Spacer(Modifier.width(10.dp))
                         Text(app.label, color = ink.copy(alpha = 0.85f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -826,6 +975,8 @@ private fun rememberLetterTick(): () -> Unit {
 @Composable
 private fun LetterStrip(letters: List<String>, ink: Color, onPick: (Int, Float) -> Unit, onDone: () -> Unit) {
     val tick = rememberLetterTick()
+    // On the drawer card the letters are bold and bright
+    val bold = LocalDrawerCard.current != null
     var active by remember { mutableStateOf<Int?>(null) }
     val pick by rememberUpdatedState(onPick)
     val done by rememberUpdatedState(onDone)
@@ -875,10 +1026,10 @@ private fun LetterStrip(letters: List<String>, ink: Color, onPick: (Int, Float) 
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
                         letter,
-                        color = ink.copy(alpha = if (on) 1f else 0.6f),
+                        color = ink.copy(alpha = if (on || bold) 1f else 0.6f),
                         fontSize = font,
                         lineHeight = font,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (on || bold) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                     )
                 }

@@ -66,6 +66,9 @@ import kotlin.math.sqrt
 /** How rounded the home card is. */
 val CARD_RADIUS = 28.dp
 
+/** How long the home and drawer cards take to swap. */
+const val CARD_SWAP_MS = 260
+
 /** The card look for this screen, worked out from the settings and the wallpaper. Null: the old look. */
 @Immutable
 data class CardStyle(
