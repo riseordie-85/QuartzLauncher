@@ -10,13 +10,17 @@ import com.tim.launcher.wallpaper.WallStore
 import org.json.JSONObject
 
 /**
- * A theme file: just the look (the dock, the icons everywhere, the wallpaper with its photo, fonts (with any you
- * added), widget colors and badge style), with none of your layout, apps or other settings. For keeping a look, sharing one, or loading one someone
+ * A theme file: just the look (the card look: card colors, tint, blur and shadow, the dock, top bar, icons and
+ * folders; the wallpaper with its photo; your font and the widget font (with any you added); widget colors and badge
+ * style), with none of your layout, apps or other settings. For keeping a look, sharing one, or loading one someone
  * made. Plain JSON, so it can be read and written by hand too.
  *
+ * Version 2 is the card look. A version 1 file (the old dock and icon styles) still loads: its wallpaper, fonts and
+ * widget colors apply, and the card look goes back to its defaults (the old dock and icon values aren't used now).
+ *
  * ```
- * { "format": "quartz-launcher-theme", "version": 1, "name": "Crystal",
- *   "settings": { "dock.radius": "20", ... },          // setting id → value, as Settings stores it
+ * { "format": "quartz-launcher-theme", "version": 2, "name": "Crystal",
+ *   "settings": { "card.tint": "DARK", ... },          // setting id → value, as Settings stores it
  *   "wallpaper": { "main": {…}, "cover": {…}, "mode": "separate" },   // cover and mode only for a separate cover
  *   "images": { "img_1.jpg": "<base64 JPEG>" },         // the wallpaper's photo, if it has one
  *   "fonts": { "Outfit-Bold.ttf": "<base64>" } }         // fonts you added, if the theme uses any
@@ -25,14 +29,14 @@ import org.json.JSONObject
  */
 object ThemeFile {
     const val FORMAT = "quartz-launcher-theme"
-    const val VERSION = 1
+    const val VERSION = 2
 
-    /** The dock and drawer's own icon values: a theme only carries them when that place has its own look. */
-    private val placeKeys: List<Setting<*>> = S.iconsDock.look + S.iconsDrawer.look
+    /** (Version 1's dock and drawer icon values; nothing now.) */
+    private val placeKeys: List<Setting<*>> = emptyList()
 
-    /** Everything a theme carries, apart from [placeKeys] and the wallpaper. */
+    /** Everything a theme carries, apart from the wallpaper. */
     private val keys: List<Setting<*>> = (
-        DockPresets.keys + IconPresets.keys + listOf(S.iconsMatch, S.widgetColor, S.widgetAccent, S.weatherIcons, S.badgeStyle) + fontKeys +
+        listOf(S.widgetColor, S.widgetAccent, S.weatherIcons, S.badgeStyle) + fontKeys +
             // The card look
             listOf(
                 S.cardTint, S.cardTintLevel, S.cardBlur, S.cardShadow, S.cardGradient, S.cardColorsAuto,
@@ -44,7 +48,7 @@ object ThemeFile {
             )
         ).distinct()
 
-    private val fontKeys: List<Setting<String>> get() = listOf(S.fontHome, S.fontDock, S.fontDrawer, S.fontWidgets)
+    private val fontKeys: List<Setting<String>> get() = listOf(S.fontHome, S.fontWidgets)
 
     private val byId by lazy { (keys + placeKeys).associateBy { it.id } }
 
