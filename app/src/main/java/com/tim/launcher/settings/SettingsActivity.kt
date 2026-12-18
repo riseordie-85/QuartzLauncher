@@ -128,12 +128,16 @@ class SettingsActivity : ComponentActivity() {
                             // fades); going back, the reverse
                             val forward = targetState.size >= initialState.size
                             val spec = tween<IntOffset>(360, easing = FastOutSlowInEasing)
-                            (slideInHorizontally(spec) { if (forward) it else -it / 3 } + fadeIn(tween(240))) togetherWith
-                                (slideOutHorizontally(spec) { if (forward) -it / 3 else it } + fadeOut(tween(240)))
+                            ((slideInHorizontally(spec) { if (forward) it else -it / 3 } + fadeIn(tween(240))) togetherWith
+                                (slideOutHorizontally(spec) { if (forward) -it / 3 else it } + fadeOut(tween(240))))
+                                // The screen sliding over the other is drawn on top (going back, that's the one leaving)
+                                .apply { targetContentZIndex = if (forward) 1f else -1f }
                         },
                         label = "settings",
                     ) { s ->
                         val ctx = SettingsContext(store, type, editing, onEditing = { editing = it }, go = { go(it) }, back = { back() }, widget = widgetNow, onWidget = { widgetNow = it })
+                        // Each screen has the card's own color, so the one under it doesn't show through as they slide
+                        Box(Modifier.fillMaxSize().background(com.tim.launcher.CardDrawerColor)) {
                         when (s.last()) {
                             Route.MAIN -> MainSettings(ctx)
                             Route.HOME -> HomeSettings(ctx)
@@ -153,6 +157,7 @@ class SettingsActivity : ComponentActivity() {
                             Route.WIZARD -> SetupWizard(store, type, onFinish = {
                                 if (stack.size > 1) stack = stack.dropLast(1) else finish()
                             })
+                        }
                         }
                     }
                     }

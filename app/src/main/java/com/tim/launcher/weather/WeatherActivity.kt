@@ -242,8 +242,10 @@ private fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
                 (slideInHorizontally(spec) { it / 5 } + fadeIn(tween(260))) togetherWith (slideOutHorizontally(spec) { -it / 5 } + fadeOut(tween(200)))
             },
             label = "place",
-        ) { key ->
+        ) { shown ->
+        val key = shown
         val report = Weather.reports[key]
+        val busy = Weather.fetching[key] == true
         val stagger = remember { Stagger() }
         CompositionLocalProvider(LocalStagger provides stagger) {
         Column(

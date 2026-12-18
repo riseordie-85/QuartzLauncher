@@ -68,7 +68,11 @@ object Q {
     val AccentSoft: Color get() = accent.copy(alpha = 0.2f)
 
     /** Text and thumbs on the accent. */
-    val OnAccent: Color get() = if (accent.luminance() > 0.55f) Color(0xFF15141C) else Color.White
+    val OnAccent: Color
+        get() {
+            val c = accent.toArgb()
+            return if (ColorUtils.calculateContrast(0xFF15141C.toInt(), c) >= ColorUtils.calculateContrast(0xFFFFFFFF.toInt(), c)) Color(0xFF15141C) else Color.White
+        }
 
     /** Uses [color] as the accent, lightened if it wouldn't show on the dark card. */
     fun useAccent(color: Color) {

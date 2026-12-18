@@ -733,7 +733,7 @@ internal fun ResizeBar(onDone: () -> Unit) {
                     .background(Q.Accent)
                     .clickable { onDone() }
                     .padding(horizontal = 18.dp, vertical = 9.dp),
-            ) { Text("Done", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
+            ) { Text("Done", color = Q.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium) }
         }
     }
 }

@@ -84,7 +84,8 @@ fun FontSettings(ctx: SettingsContext) {
                 if (i > 0) RowDivider()
                 val id = store[setting]
                 SettingRow(title, Fonts.nameOf(id), onClick = { open = if (open == setting) null else setting }) {
-                    Text("Aa", color = Q.Text, fontSize = 22.sp, fontFamily = remember(id, Fonts.version) { Fonts.family(context, if (id == Fonts.HOME) store[S.fontHome] else id) })
+                    val shown = if (id == Fonts.HOME) store[S.fontHome] else id
+                    Text("Aa", color = Q.Text, fontSize = 22.sp, fontFamily = remember(shown, Fonts.version) { Fonts.family(context, shown) })
                 }
                 if (open == setting) {
                     FontList(
@@ -181,7 +182,7 @@ private fun FontChoice(choice: Fonts.Choice, selected: String, sample: Boolean =
         }
         if (on) {
             Box(Modifier.size(24.dp).background(Q.Accent, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Check, contentDescription = "Chosen", tint = Q.Text, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Check, contentDescription = "Chosen", tint = Q.OnAccent, modifier = Modifier.size(16.dp))
             }
         }
     }

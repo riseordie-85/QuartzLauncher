@@ -314,12 +314,14 @@ fun SetupWizard(store: SettingsStore, type: DeviceType, onFinish: () -> Unit) {
     val tall = LocalConfiguration.current.screenHeightDp > LocalConfiguration.current.screenWidthDp
     // The wallpaper's colors, for the card and icon previews (worked out again once the wallpaper changes)
     val wallGen = WallCache.generation
-    val wallColors by produceState(WallPalette.saved(context) ?: emptyList(), wallGen) {
+    val savedColors = remember { WallPalette.saved(context) ?: emptyList() }
+    val wallColors by produceState(savedColors, wallGen) {
         val made = withContext(Dispatchers.Default) {
             runCatching {
                 val dm = context.resources.displayMetrics
                 val sharp = if (WallCache.isActive(context)) WallCache.glass(context, dm.widthPixels, dm.heightPixels, 0f)?.takeIf { !it.blurred } else null
-                sharp?.bitmap?.let { WallPalette.of(it) } ?: WallPalette.ofSystem(context)
+                // (Quartz's own wallpaper whose copy isn't ready yet: wait for it rather than read a stale one)
+                sharp?.bitmap?.let { WallPalette.of(it) } ?: if (!WallCache.isActive(context)) WallPalette.ofSystem(context) else null
             }.getOrNull()
         }
         if (made != null) {

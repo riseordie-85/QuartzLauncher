@@ -121,7 +121,8 @@ fun HomeLayout(screen: ScreenState, vm: HomeViewModel, drag: DragController, sho
     val dock = if (unfolded && !own) unfoldedDock(vm) else coverDock(vm)
     // On the card, the dock shows which page you're on while the pages move (no dots)
     val motion = remember { PageMotion() }
-    val bubbleDock = LocalCardStyle.current != null && look.dockPosition != DockPosition.NONE
+    val bubbleDock = LocalCardStyle.current != null && look.dockPosition != DockPosition.NONE &&
+        (dock.any { vm.keyAt(it) != null } || look.button != null)
 
     CompositionLocalProvider(LocalPageMotion provides motion) {
     HomeFrame(dock, vm, drag) {
@@ -413,8 +414,13 @@ private fun DockBar(
         if (wantBubbles) {
             bubbles.animateTo(1f, tween(((1f - bubbles.value) * BUBBLES_IN_MS).toInt().coerceAtLeast(1), easing = LinearEasing))
         } else if (bubbles.value > 0f) {
-            delay(BUBBLES_LINGER_MS)
-            bubbles.animateTo(0f, tween((bubbles.value * BUBBLES_OUT_MS).toInt().coerceAtLeast(1), easing = LinearEasing))
+            // Picking up an icon: the dock is back at once, ready to drop into
+            if (drag.active) {
+                bubbles.animateTo(0f, tween((bubbles.value * 160).toInt().coerceAtLeast(1), easing = LinearEasing))
+            } else {
+                delay(BUBBLES_LINGER_MS)
+                bubbles.animateTo(0f, tween((bubbles.value * BUBBLES_OUT_MS).toInt().coerceAtLeast(1), easing = LinearEasing))
+            }
         }
     }
     val bubbleColors = remember(card) { card?.pageBubbleColors() }
@@ -544,19 +550,23 @@ private fun DockBar(
 @Composable
 private fun DrawerButton() {
     val look = LocalHomeLook.current
+    // On the card's dock (which is the accent's color) it's in the dock's own ink, with the dock's color on it
+    val card = LocalCardStyle.current
+    val fill = card?.onDock ?: Q.Accent
+    val ink = card?.dock ?: Q.OnAccent
     Box(
         Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(Q.Accent)
+            .background(fill)
             .clickable { look.openDrawer() },
         contentAlignment = Alignment.Center,
     ) {
         when (look.buttonIcon) {
-            ButtonIcon.QUARTZ -> Text("Q", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            ButtonIcon.GRID -> Icon(Icons.Rounded.Apps, contentDescription = "Apps", tint = Color.White)
-            ButtonIcon.DOTS -> Icon(Icons.Rounded.MoreHoriz, contentDescription = "Apps", tint = Color.White)
-            ButtonIcon.CIRCLE -> Icon(Icons.Rounded.RadioButtonUnchecked, contentDescription = "Apps", tint = Color.White)
+            ButtonIcon.QUARTZ -> Text("Q", color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            ButtonIcon.GRID -> Icon(Icons.Rounded.Apps, contentDescription = "Apps", tint = ink)
+            ButtonIcon.DOTS -> Icon(Icons.Rounded.MoreHoriz, contentDescription = "Apps", tint = ink)
+            ButtonIcon.CIRCLE -> Icon(Icons.Rounded.RadioButtonUnchecked, contentDescription = "Apps", tint = ink)
         }
     }
 }
@@ -852,6 +862,7 @@ private fun pop(k: Float): Float = k + 0.5f * sin(PI.toFloat() * k)
 
 /** An icon in the dock while it turns into a bubble: it shrinks toward bubble size, then fades into the bubble. */
 private fun iconToBubble(t: Float): Pair<Float, Float> {
+    if (t <= 0f) return 1f to 1f
     val v = 1f - phase(t, 0f, BUBBLES_SWAP)
     val scale = 0.3f + 0.7f * pop(v)
     val alpha = (v / 0.45f).coerceIn(0f, 1f)
