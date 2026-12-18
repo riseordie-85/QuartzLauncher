@@ -164,8 +164,10 @@ fun CardSettings(ctx: SettingsContext) {
 
         SectionLabel("Top bar")
         GlassPanel {
-            SettingRow("Across the top of the card", "Stays put like the dock, on every page") {
-                Dropdown(store[S.topBar], TopBar.entries, { it.label }) { store.set(S.topBar, value = it) }
+            SettingRow("Shows", "Across the top of the card, on every page") {
+                Dropdown(store[S.topBar].let { if (it == TopBar.OFF) TopBar.SEARCH else it }, TopBar.entries - TopBar.OFF, { it.label }) {
+                    store.set(S.topBar, value = it)
+                }
             }
         }
     }

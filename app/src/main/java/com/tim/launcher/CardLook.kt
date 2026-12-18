@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -79,6 +81,12 @@ const val DRAWER_CLOSE_MS = 440
  * right. Closing plays it backwards.
  */
 val LocalDrawerProgress = staticCompositionLocalOf<() -> Float> { { 0f } }
+
+/** True while the drawer card is closing: it then shrinks into the home card's top bar instead of playing backwards. */
+val LocalDrawerClosing = staticCompositionLocalOf<() -> Boolean> { { false } }
+
+/** Where the home card's top bar is on screen (the drawer card shrinks into it as it closes). */
+val LocalCardTopBarRect = staticCompositionLocalOf { Rect.Zero }
 
 /** Where the home card's dock is on screen (the search bar grows out of it). */
 val LocalCardDockRect = staticCompositionLocalOf { Rect.Zero }
@@ -125,7 +133,8 @@ data class CardStyle(
                 dock = dock,
                 dockBorder = if (store[S.cardDockBorder]) Color(store[S.cardDockBorderColor]) else null,
                 secondary = secondary,
-                topBar = store[S.topBar],
+                // The bar is always there now; an old "Off" shows search
+                topBar = store[S.topBar].let { if (it == TopBar.OFF) TopBar.SEARCH else it },
                 onCard = Ink.on(shown.map { perceived(it) }.average().toFloat()),
                 onDock = Ink.on(perceived(dock)),
             )
@@ -297,7 +306,7 @@ fun CardBackdrop(glass: WallCache.Glass?, tint: Color) {
  * page; tapping search opens the drawer ready to type.
  */
 @Composable
-fun CardTopBar(bar: TopBar, onSearch: () -> Unit) {
+fun CardTopBar(bar: TopBar, onSearch: () -> Unit, onBounds: (Rect) -> Unit = {}) {
     val context = LocalContext.current
     val store = remember { SettingsStore.get(context) }
     val font = labelFont()
@@ -311,6 +320,7 @@ fun CardTopBar(bar: TopBar, onSearch: () -> Unit) {
             .fillMaxWidth()
             .padding(start = 12.dp, end = 12.dp, top = 12.dp)
             .height(56.dp)
+            .onGloballyPositioned { onBounds(it.boundsInRoot()) }
             .clip(RoundedCornerShape(18.dp))
             .background(Color.Black)
             .clickable { if (bar.weather) WeatherActivity.open(context) else onSearch() }

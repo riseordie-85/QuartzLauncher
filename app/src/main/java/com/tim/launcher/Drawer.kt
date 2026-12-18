@@ -261,13 +261,25 @@ fun AppDrawer(vm: HomeViewModel, drag: DragController, look: DrawerLook, startWi
  * A part of the drawer card that comes in as it opens (and goes as it closes): fading in over its own stretch of the
  * opening, [start] to [start] + [length], while sliding [fromX] / [fromY] into place. Off the card, nothing.
  */
-private fun Modifier.opening(progress: () -> Float, on: Boolean, start: Float, length: Float, fromX: Dp = 0.dp, fromY: Dp = 0.dp): Modifier =
+private fun Modifier.opening(
+    progress: () -> Float,
+    on: Boolean,
+    start: Float,
+    length: Float,
+    fromX: Dp = 0.dp,
+    fromY: Dp = 0.dp,
+    closing: () -> Boolean = { false },
+): Modifier =
     if (!on) this else graphicsLayer {
-        val e = phase(progress(), start, length)
+        // Closing, everything leaves together first, then the card shrinks into the top bar
+        val e = if (closing()) phase(progress(), CLOSE_CONTENT_START, 1f - CLOSE_CONTENT_START) else phase(progress(), start, length)
         alpha = e
         translationX = fromX.toPx() * (1f - e)
         translationY = fromY.toPx() * (1f - e)
     }
+
+/** Closing: the drawer's contents fade out from here to the end (1 → this); the card then shrinks below it. */
+private const val CLOSE_CONTENT_START = 0.72f
 
 /** The drawer card's color: black, like the top bar, so apps read well on any wallpaper. */
 private val CardDrawerColor = Color(0xFF0B0B0F)
@@ -287,6 +299,9 @@ private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController,
     var carried by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(CARD_RADIUS)
     val progress = LocalDrawerProgress.current
+    val closing = LocalDrawerClosing.current
+    val topBar = LocalCardTopBarRect.current
+    var mine by remember { mutableStateOf(Rect.Zero) }
     CompositionLocalProvider(
         LocalLabelColor provides ink,
         LocalIconSlot provides IconSlot.DRAWER,
@@ -311,7 +326,8 @@ private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController,
                     Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            shadowElevation = 30.dp.toPx() * phase(progress(), 0f, 0.45f)
+                            // (Closing, the home card's own shadow is already there underneath)
+                            shadowElevation = if (closing()) 0f else 30.dp.toPx() * phase(progress(), 0f, 0.45f)
                             this.shape = shape
                             clip = false
                             ambientShadowColor = card.glow
@@ -322,9 +338,22 @@ private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController,
             Box(
                 Modifier
                     .fillMaxSize()
+                    .onGloballyPositioned { mine = it.boundsInRoot() }
                     .clip(shape)
-                    // Turns black over the home card as it opens
-                    .drawBehind { drawRect(CardDrawerColor.copy(alpha = phase(progress(), 0f, 0.45f))) }
+                    .drawBehind {
+                        val p = progress()
+                        val bar = if (topBar != Rect.Zero && mine != Rect.Zero) topBar.translate(-mine.left, -mine.top) else null
+                        if (closing() && bar != null) {
+                            // Closing: the black card shrinks up into the home card's black top bar, and melts into it
+                            val e = phase(p, 0f, CLOSE_CONTENT_START)
+                            val r = androidx.compose.ui.geometry.lerp(bar, Rect(Offset.Zero, size), e)
+                            val radius = 18.dp.toPx() + (CARD_RADIUS.toPx() - 18.dp.toPx()) * e
+                            drawRoundRect(CardDrawerColor.copy(alpha = phase(p, 0f, 0.12f)), r.topLeft, r.size, CornerRadius(radius))
+                        } else {
+                            // Opening: turns black over the home card
+                            drawRect(CardDrawerColor.copy(alpha = phase(p, 0f, 0.45f)))
+                        }
+                    }
                     // Taps inside don't close it, and long-presses don't reach the home screen underneath
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
@@ -344,6 +373,7 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
     val font = labelFont()
     val style = TextStyle(color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = font)
     val progress = LocalDrawerProgress.current
+    val closing = LocalDrawerClosing.current
     val dock = LocalCardDockRect.current
     var mine by remember { mutableStateOf(Rect.Zero) }
     Row(
@@ -355,6 +385,11 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
             // into the bar on the way, its border fading
             .drawBehind {
                 val p = progress()
+                if (closing()) {
+                    // Closing: the bar fades with everything else, before the card shrinks
+                    drawRoundRect(card.dock.copy(alpha = phase(p, CLOSE_CONTENT_START, 1f - CLOSE_CONTENT_START)), cornerRadius = CornerRadius(18.dp.toPx()))
+                    return@drawBehind
+                }
                 val e = phase(p, 0f, 0.6f)
                 val bar = Rect(Offset.Zero, size)
                 val from = if (dock.width > 1f && dock.height > 1f && mine != Rect.Zero) dock.translate(-mine.left, -mine.top) else null
@@ -396,7 +431,7 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
             .padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f).opening(progress, true, 0.5f, 0.3f, fromX = (-12).dp), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.weight(1f).opening(progress, true, 0.5f, 0.3f, fromX = (-12).dp, closing = closing), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) Text(hint, style = style.copy(color = ink.copy(alpha = 0.7f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value = query,
@@ -414,7 +449,7 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
             contentDescription = if (query.isEmpty()) "Search" else "Clear",
             tint = ink,
             modifier = Modifier
-                .opening(progress, true, 0.5f, 0.3f)
+                .opening(progress, true, 0.5f, 0.3f, closing = closing)
                 .size(48.dp)
                 .clip(CircleShape)
                 .clickable {
@@ -492,6 +527,7 @@ private fun DrawerBody(
     // The card: search across the top, then the rail (tabs and shortcuts) beside the apps
     if (card != null) {
         val progress = LocalDrawerProgress.current
+        val closing = LocalDrawerClosing.current
         Column(Modifier.fillMaxSize()) {
             // The search says which tab you're in (the rail only shows icons)
             val hint = if (tab.id == "all") "Search" else "Search ${tab.name}"
@@ -505,7 +541,7 @@ private fun DrawerBody(
                     )
                 }
                 // The apps rise in once the tabs are on their way (the letters, inside, have their own ripple)
-                Box(Modifier.weight(1f).fillMaxHeight().opening(progress, true, 0.38f, 0.45f, fromY = 28.dp)) {
+                Box(Modifier.weight(1f).fillMaxHeight().opening(progress, true, 0.38f, 0.45f, fromY = 28.dp, closing = closing)) {
                     if (query.isNotBlank()) {
                         SearchResults(vm, drag, look, ink, query, onPickUp, onClose)
                     } else {
@@ -601,7 +637,8 @@ private fun TabRail(
     // (A long rail spreads its turns over the same time, so every item is in place when the drawer is open)
     val count = tabs.size + (if (canAdd) 1 else 0) + shortcuts.size
     val step = minOf(0.045f, 0.4f / count.coerceAtLeast(1))
-    fun slideIn(i: Int) = Modifier.opening(progress, card != null, 0.26f + i * step, 0.3f, fromX = (-72).dp)
+    val closing = LocalDrawerClosing.current
+    fun slideIn(i: Int) = Modifier.opening(progress, card != null, 0.26f + i * step, 0.3f, fromX = (-72).dp, closing = closing)
     Column(
         Modifier
             .fillMaxHeight()
@@ -1067,6 +1104,7 @@ private fun LetterStrip(letters: List<String>, ink: Color, onPick: (Int, Float) 
     // On the drawer card the letters are bold and bright
     val bold = LocalDrawerCard.current != null
     val progress = LocalDrawerProgress.current
+    val closing = LocalDrawerClosing.current
     // ...and the one under your finger takes the secondary color
     val accent = LocalDrawerCard.current?.secondary
     var active by remember { mutableStateOf<Int?>(null) }
@@ -1120,7 +1158,7 @@ private fun LetterStrip(letters: List<String>, ink: Color, onPick: (Int, Float) 
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .opening(progress, bold, 0.42f + i * (0.3f / letters.size.coerceAtLeast(1)), 0.22f, fromX = 36.dp),
+                        .opening(progress, bold, 0.42f + i * (0.3f / letters.size.coerceAtLeast(1)), 0.22f, fromX = 36.dp, closing = closing),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

@@ -429,6 +429,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     var drawerSearch by remember { mutableStateOf(false) }
     // Where the dock is on screen, so an open drawer can leave it visible
     var dockRect by remember { mutableStateOf(Rect.Zero) }
+    // And where the card's top bar is, which the drawer card shrinks into as it closes
+    var topBarRect by remember { mutableStateOf(Rect.Zero) }
     var panelOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var openFolder by remember { mutableStateOf<Pair<String, SlotRef>?>(null) }
@@ -625,6 +627,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             drawerOpen = true
         },
         onDockBounds = { dockRect = it },
+        onTopBarBounds = { topBarRect = it },
         carryOver = carryOver,
         innerCols = store[S.gridCols, Scope.INNER],
         innerRows = store[S.gridRows, Scope.INNER],
@@ -860,28 +863,34 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         // (it stays fully there while an app is carried out of the drawer onto it)
         val cardLook = LocalCardStyle.current != null
         val swap = remember { Animatable(0f) }
+        // Opening grows the search bar out of the dock; closing shrinks the card into the top bar
+        var closing by remember { mutableStateOf(false) }
         LaunchedEffect(drawerOpen && cardLook, drag.fromDrawer) {
             // An app carried out of the drawer: the home card is back at once, and stays when the drawer then closes
             if (drag.fromDrawer) {
                 swap.snapTo(0f)
             } else {
                 val open = drawerOpen && cardLook
+                closing = !open
                 swap.animateTo(if (open) 1f else 0f, tween(if (open) DRAWER_OPEN_MS else DRAWER_CLOSE_MS, easing = LinearEasing))
             }
         }
         val progress: () -> Float = remember { { swap.value } }
+        val isClosing: () -> Boolean = remember { { closing } }
 
         // Covered by the drawer or the page overview: the widgets underneath hold still
         CompositionLocalProvider(
             LocalWidgetsPaused provides (drawerOpen || overviewOpen),
             LocalDockHidden provides liftDock,
             LocalDrawerProgress provides progress,
+            LocalDrawerClosing provides isClosing,
         ) {
             Box(
                 // The home card stays until the drawer card has turned black over it (read while drawing, so the
                 // animation doesn't recompose the home screen every frame)
                 Modifier.fillMaxSize().graphicsLayer {
-                    if (cardLook) alpha = 1f - phase(if (drag.active) 0f else swap.value, 0.4f, 0.05f)
+                    // (closing, it's simply there underneath as the drawer shrinks away)
+                    if (cardLook) alpha = if (closing) 1f else 1f - phase(if (drag.active) 0f else swap.value, 0.4f, 0.05f)
                 },
             ) {
                 HomeLayout(screen, vm, drag, showHint = false)
@@ -947,7 +956,12 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             if (shown) {
                 // (No dock: the search bar just fades in where it is)
                 val from = if (look.dockPosition == DockPosition.NONE) Rect.Zero else dockRect
-                CompositionLocalProvider(LocalDrawerProgress provides progress, LocalCardDockRect provides from) { drawerContent() }
+                CompositionLocalProvider(
+                    LocalDrawerProgress provides progress,
+                    LocalDrawerClosing provides isClosing,
+                    LocalCardDockRect provides from,
+                    LocalCardTopBarRect provides topBarRect,
+                ) { drawerContent() }
             }
         } else {
             AnimatedVisibility(
@@ -1318,6 +1332,8 @@ data class HomeLook(
     val openDrawer: () -> Unit = {},
     /** Opens the drawer ready to type (the top bar's search). */
     val openSearch: () -> Unit = {},
+    /** Where the card's top bar is on screen, reported by the bar. */
+    val onTopBarBounds: (Rect) -> Unit = {},
     val carryOver: Boolean = true,
     val innerCols: Int = 8,
     val innerRows: Int = 6,

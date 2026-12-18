@@ -314,7 +314,8 @@ object S {
     /** The secondary color: minimal icons' background and the drawer's selected tab. */
     val cardSecondaryAuto = Setting("card.secondaryAuto", true, BoolCodec)
     val cardSecondary = Setting("card.secondary", 0xFF845EC2.toInt(), IntCodec)
-    val topBar = Setting("card.topBar", TopBar.OFF, EnumCodec(TopBar.entries.toTypedArray()))
+    /** Always shown; this is what it shows. (Off is kept only to read older settings, and shows search.) */
+    val topBar = Setting("card.topBar", TopBar.SEARCH, EnumCodec(TopBar.entries.toTypedArray()))
 
     // App drawer
     val drawerOpen = Setting("drawer.open", DrawerOpen.SWIPE, EnumCodec(DrawerOpen.entries.toTypedArray()))

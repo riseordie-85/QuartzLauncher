@@ -255,7 +255,7 @@ private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, d
             // Frosted icons and folders on the card show the card, not holes through to the wallpaper
             CompositionLocalProvider(LocalLabelColor provides card.onCard, LocalGlass provides null) {
                 Column(Modifier.fillMaxSize()) {
-                    if (card.topBar != TopBar.OFF) CardTopBar(card.topBar, look.openSearch)
+                    CardTopBar(card.topBar, look.openSearch, look.onTopBarBounds)
                     val pad = 10.dp
                     when (look.dockPosition) {
                         DockPosition.LEFT -> Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -347,9 +347,11 @@ private fun DockBar(
     // The card's dock lifts off as the drawer opens (it becomes the drawer's search bar)
     val lifting = LocalCardStyle.current != null
     val drawerP = LocalDrawerProgress.current
+    val drawerClosing = LocalDrawerClosing.current
     val modifier = when {
         hidden -> outer.graphicsLayer { alpha = 0f }
-        lifting -> outer.graphicsLayer { alpha = 1f - phase(drawerP(), 0f, 0.06f) }
+        // (closing, the drawer shrinks into the top bar instead, and the dock is simply there underneath)
+        lifting -> outer.graphicsLayer { alpha = if (drawerClosing()) 1f else 1f - phase(drawerP(), 0f, 0.06f) }
         else -> outer
     }
     val look = LocalHomeLook.current
