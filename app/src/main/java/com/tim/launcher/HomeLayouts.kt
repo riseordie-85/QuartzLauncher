@@ -403,9 +403,9 @@ private fun DockBar(
     val waveRoom = if (card != null) 0.dp else style.waveRoom
     val outerRoom = if (card != null) 0.dp else style.outerRoom
     fun endRoomFor(depth: Dp) = if (card != null) 10.dp else 8.dp + style.endRoom(depth)
-    // Page bubbles: while the pages move, the card's dock icons step aside for a bubble per page. The icons shrink
-    // away, the bubbles pop in; the page you're on grows into its color as you swipe; when the pages stop, the
-    // bubbles pop away and the icons come back. (Not while an icon is being dragged: the dock is a place to drop it.)
+    // Page bubbles: while the pages move, the card's dock icons turn into a bubble per page. Each icon shrinks into
+    // a bubble, and the bubbles spread out; the page you're on grows into its color as you swipe; when the pages
+    // stop, the bubbles slide back and the icons pop out of them. (Not while an icon is being dragged: the dock is a place to drop it.)
     val motion = LocalPageMotion.current
     val bubbles = remember { Animatable(0f) }
     val wantBubbles = card != null && motion != null && motion.count > 1 && motion.moving && !drag.active
@@ -422,15 +422,14 @@ private fun DockBar(
         if (card == null || motion == null || bubbleColors == null) Modifier else Modifier.drawWithContent {
             drawContent()
             pageBubbles(
-                vertical, motion, bubbles.value, cell.toPx(), icon.toPx(), ends.toPx(),
+                vertical, motion, bubbles.value, count, cell.toPx(), icon.toPx(), ends.toPx(),
                 bubbleColors.first, bubbleColors.second, card.dockBorder, 2.dp.toPx(),
             )
         }
-    // The icons (and the drawer button) shrink away for the bubbles, and pop back after
+    // The icons (and the drawer button) shrink into the bubbles, and pop back out of them after
     val iconFade: Modifier = if (card == null) Modifier else Modifier.graphicsLayer {
-        val v = 1f - phase(bubbles.value, 0f, BUBBLES_SWAP)
-        alpha = v
-        val scale = 0.5f + 0.5f * pop(v)
+        val (scale, fade) = iconToBubble(bubbles.value)
+        alpha = fade
         scaleX = scale
         scaleY = scale
     }
@@ -840,27 +839,38 @@ class PageMotion {
 
 val LocalPageMotion = staticCompositionLocalOf<PageMotion?> { null }
 
-/** How long the icons take to step aside and the bubbles to pop in; how long they linger once the pages stop; and out. */
-private const val BUBBLES_IN_MS = 300
+/** How long the icons take to turn into bubbles and spread out; how long they linger once the pages stop; and back. */
+private const val BUBBLES_IN_MS = 440
 private const val BUBBLES_LINGER_MS = 450L
-private const val BUBBLES_OUT_MS = 420
+private const val BUBBLES_OUT_MS = 480
 
-/** The part of the swap the icons take to go (the bubbles take the rest to arrive), either way. */
-private const val BUBBLES_SWAP = 0.45f
+/** The part of the change where each icon shrinks into its bubble (the bubbles then spread out over the rest). */
+private const val BUBBLES_SWAP = 0.4f
 
 /** Eases 0 to 1 with a little overshoot past 1 near the end, for a pop. */
 private fun pop(k: Float): Float = k + 0.5f * sin(PI.toFloat() * k)
 
+/** An icon in the dock while it turns into a bubble: it shrinks toward bubble size, then fades into the bubble. */
+private fun iconToBubble(t: Float): Pair<Float, Float> {
+    val v = 1f - phase(t, 0f, BUBBLES_SWAP)
+    val scale = 0.3f + 0.7f * pop(v)
+    val alpha = (v / 0.45f).coerceIn(0f, 1f)
+    return scale to alpha
+}
+
 /**
- * The page bubbles, across the dock (down it, on a side dock): one per page, spaced like the icons (closer if
- * there are more pages than room). They pop in one after another. The page you're on is big and in the selected
- * color; the rest are small and in the other color, and as you swipe one grows and takes the color while the other
- * shrinks and gives it up. With a dock border, so do the bubbles.
+ * The page bubbles, across the dock (down it, on a side dock). Each icon shrinks into a bubble where it sits, then
+ * the bubbles slide out to one per page, spaced like the icons (closer if there are more pages than room). With more
+ * pages than icons, bubbles split off the nearest icons; with fewer, the extra icons just shrink away. The page
+ * you're on is big and in the selected color, the rest small in the other; as you swipe, one grows and takes the
+ * color while the other shrinks and gives it up. Going back, it all runs in reverse and the icons pop out of their
+ * bubbles. With a dock border, so do the bubbles.
  */
 private fun DrawScope.pageBubbles(
     vertical: Boolean,
     motion: PageMotion,
     t: Float,
+    slots: Int,
     cell: Float,
     icon: Float,
     ends: Float,
@@ -869,10 +879,9 @@ private fun DrawScope.pageBubbles(
     border: Color?,
     borderW: Float,
 ) {
-    val appear = ((t - BUBBLES_SWAP) / (1f - BUBBLES_SWAP)).coerceIn(0f, 1f)
-    if (appear <= 0f) return
+    if (t <= 0f) return
     val n = motion.count
-    if (n < 2) return
+    if (n < 2 || slots < 1) return
     val length = if (vertical) size.height else size.width
     val across = if (vertical) size.width else size.height
     val step = minOf(cell, (length - 2f * ends) / n)
@@ -881,21 +890,31 @@ private fun DrawScope.pageBubbles(
     val small = big * 0.56f
     val pos = motion.position
     val lastShown = pos + motion.span - 1
+    // Where the icons sit (the dock is just long enough for them, so they run on from its end padding)
+    val slotStart = (length - cell * slots) / 2f + cell / 2f
+    // Each bubble grows out of an icon while that icon shrinks into it...
+    val grow = phase(t, BUBBLES_SWAP * 0.35f, BUBBLES_SWAP * 0.75f)
     for (i in 0 until n) {
-        // Each pops in a moment after the one before it (and, leaving, the last goes first)
-        val delayed = 0.3f * i / n
-        val k = ((appear - delayed) / 0.7f).coerceIn(0f, 1f)
-        if (k <= 0f) continue
+        // ...then slides to its place, each a moment after the one before (going back, the last ones first)
+        val delayed = 0.22f * i / n
+        val slide = phase(t, BUBBLES_SWAP + delayed * (1f - BUBBLES_SWAP), (1f - BUBBLES_SWAP) * 0.78f)
+        val slot = if (n == 1) 0 else ((i.toFloat() * (slots - 1) / (n - 1)) + 0.5f).toInt().coerceIn(0, slots - 1)
+        val from = slotStart + slot * cell
+        val to = first + i * step
+        val along = from + (to - from) * slide
         val away = when {
             i < pos -> pos - i
             i > lastShown -> i - lastShown
             else -> 0f
         }
         val on = FastOutSlowInEasing.transform((1f - away).coerceIn(0f, 1f))
-        val d = (small + (big - small) * on) * pop(k)
+        // Out of the icon it's small; it reaches its own size (big for the page you're on) as it settles
+        val settled = small + (big - small) * on
+        val d = (small * pop(grow) * (1f - slide) + settled * slide).coerceAtLeast(0f)
+        if (d <= 0.5f) continue
         val r = d / 2f
-        val at = if (vertical) Offset(across / 2f, first + i * step) else Offset(first + i * step, across / 2f)
-        drawCircle(lerp(other, selected, on), r, at)
+        val at = if (vertical) Offset(across / 2f, along) else Offset(along, across / 2f)
+        drawCircle(lerp(other, selected, on * slide), r, at)
         if (border != null && r > borderW) drawCircle(border, r - borderW / 2f, at, style = Stroke(borderW))
     }
 }
