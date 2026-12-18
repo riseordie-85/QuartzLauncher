@@ -248,7 +248,7 @@ private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, d
         Box(
             Modifier
                 .fillMaxSize()
-                .then(if (card.shadow) Modifier.shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
+                .then(if (card.shadow) Modifier.shadow(30.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
                 .clip(shape)
                 .cardFill(card),
         ) {

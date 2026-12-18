@@ -74,7 +74,8 @@ fun CardSettings(ctx: SettingsContext) {
     fun toggle(id: String) {
         open = if (open == id) null else id
     }
-    val p = WallPalette.padded(palette)
+    val autoCard = WallPalette.cardColors(palette)
+    val secondary = WallPalette.secondary(palette)
 
     ScreenScaffold(ctx, pinned = {
         ScreenTitle("Home card", "The card your home screen sits on, the wallpaper around it, and the dock")
@@ -106,10 +107,10 @@ fun CardSettings(ctx: SettingsContext) {
                 Toggle(auto) {
                     if (!it) {
                         // Start from what the wallpaper gave, so nothing jumps
-                        store.set(S.cardColor1, value = p[0])
-                        store.set(S.cardColor2, value = p[2])
-                        store.set(S.cardColor3, value = p[3])
-                        store.set(S.cardColor4, value = WallPalette.shade(p[0]))
+                        store.set(S.cardColor1, value = autoCard[0])
+                        store.set(S.cardColor2, value = autoCard[1])
+                        store.set(S.cardColor3, value = autoCard[2])
+                        store.set(S.cardColor4, value = autoCard[3])
                     }
                     store.set(S.cardColorsAuto, value = it)
                 }
@@ -133,9 +134,9 @@ fun CardSettings(ctx: SettingsContext) {
         SectionLabel("Dock")
         GlassPanel {
             val auto = store[S.cardDockAuto]
-            SettingRow("Color from the wallpaper", "Its second main color") {
+            SettingRow("Color from the wallpaper", "The secondary color") {
                 Toggle(auto) {
-                    if (!it) store.set(S.cardDockColor, value = p[1])
+                    if (!it) store.set(S.cardDockColor, value = secondary)
                     store.set(S.cardDockAuto, value = it)
                 }
             }
@@ -152,9 +153,9 @@ fun CardSettings(ctx: SettingsContext) {
         SectionLabel("Secondary color")
         GlassPanel {
             val auto = store[S.cardSecondaryAuto]
-            SettingRow("From the wallpaper", "Behind minimal icons, and the drawer's chosen tab") {
+            SettingRow("From the wallpaper", "The dock, minimal icons, and the drawer's chosen tab") {
                 Toggle(auto) {
-                    if (!it) store.set(S.cardSecondary, value = WallPalette.accent(palette))
+                    if (!it) store.set(S.cardSecondary, value = secondary)
                     store.set(S.cardSecondaryAuto, value = it)
                 }
             }
@@ -200,7 +201,7 @@ private fun CardPreview(store: SettingsStore, palette: List<Int>, modifier: Modi
                 Modifier
                     .fillMaxSize()
                     .padding(horizontal = 6.dp, vertical = 10.dp)
-                    .then(if (card.shadow) Modifier.shadow(8.dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
+                    .then(if (card.shadow) Modifier.shadow(10.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
                     .clip(shape)
                     .cardFill(card),
             ) {

@@ -54,6 +54,7 @@ import com.tim.launcher.wallpaper.WallCache
 import com.tim.launcher.weather.Weather
 import com.tim.launcher.weather.WeatherActivity
 import com.tim.launcher.weather.WeatherText
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -72,6 +73,8 @@ data class CardStyle(
     val colors: List<Color>,
     val gradient: CardGradient,
     val shadow: Boolean,
+    /** The shadow's color: the card's first color, so it glows rather than darkens, as in Lore. */
+    val glow: Color,
     val dock: Color,
     val dockBorder: Color?,
     val secondary: Color,
@@ -82,22 +85,22 @@ data class CardStyle(
 ) {
     companion object {
         fun of(store: SettingsStore, palette: List<Int>): CardStyle {
-            val p = WallPalette.padded(palette)
             val gradient = store[S.cardGradient]
             val colors = if (store[S.cardColorsAuto]) {
-                listOf(p[0], p[2], p[3], WallPalette.shade(p[0]))
+                WallPalette.cardColors(palette)
             } else {
                 listOf(store[S.cardColor1], store[S.cardColor2], store[S.cardColor3], store[S.cardColor4])
             }.map { Color(it) }
-            // The secondary color is the wallpaper's most vivid one (kept apart from the dock's)
-            val secondary = Color(if (store[S.cardSecondaryAuto]) WallPalette.accent(palette) else store[S.cardSecondary])
-            val dock = if (store[S.cardDockAuto]) Color(p[1]) else Color(store[S.cardDockColor])
+            val secondary = Color(if (store[S.cardSecondaryAuto]) WallPalette.secondary(palette) else store[S.cardSecondary])
+            // The dock is the secondary color unless you pick its own
+            val dock = if (store[S.cardDockAuto]) Color(WallPalette.secondary(palette)) else Color(store[S.cardDockColor])
             // Text is judged on the colors that are actually showing
             val shown = if (gradient == CardGradient.CORNERS) colors else colors.take(2)
             return CardStyle(
                 colors = colors,
                 gradient = gradient,
                 shadow = store[S.cardShadow],
+                glow = colors[0],
                 dock = dock,
                 dockBorder = if (store[S.cardDockBorder]) Color(store[S.cardDockBorderColor]) else null,
                 secondary = secondary,
@@ -120,64 +123,89 @@ fun cardTint(tint: CardTint, amount: Float): Color =
 // ---- Colors from the wallpaper ----
 
 /**
- * The wallpaper's main colors, most of the picture first, each clearly different from the ones before: the first
- * leads the card and the second is the dock. A fifth, its most vivid color, is the secondary color. Worked out on the
- * phone from a small copy.
+ * The wallpaper's two colors, picked the way Quartz Lore picks a cover's: the primary is its biggest colorful color
+ * (vivid ones count for more), the secondary the next one that's a clearly different hue (or, with one color only, its
+ * neighbor on the color wheel). Both are kept light enough to read on. Worked out on the phone from a small copy.
  */
 object WallPalette {
     private const val SAVED = "card.palette"
-    private val fallback = listOf(0xFF3A2F5C.toInt(), 0xFF8C6CFF.toInt(), 0xFF22304F.toInt(), 0xFF5B3A6E.toInt())
+    private val fallback = listOf(0xFFB9A6F2.toInt(), 0xFF7A5BD6.toInt())
 
     fun of(bitmap: Bitmap): List<Int> {
-        val palette = Palette.from(bitmap).maximumColorCount(24).clearFilters().generate()
-        val swatches = palette.swatches.sortedByDescending { it.population }.map { it.rgb or (0xFF shl 24) }
-        val picked = ArrayList<Int>()
-        for (c in swatches) if (picked.none { distance(it, c) < 0.16f }) picked += c
-        val main = padded(picked)
-        val vivid = listOfNotNull(palette.vibrantSwatch, palette.lightVibrantSwatch, palette.darkVibrantSwatch, palette.mutedSwatch)
-            .map { it.rgb or (0xFF shl 24) } + swatches.sortedByDescending { saturation(it) }
-        return main + (vivid.firstOrNull { distance(it, main[1]) >= 0.16f } ?: shade(main[1], 0.4f))
+        val swatches = Palette.from(bitmap).maximumColorCount(24).clearFilters().generate().swatches
+        val colorful = swatches.filter { it.hsl[1] > 0.22f && it.hsl[2] in 0.18f..0.92f }
+        if (colorful.isEmpty()) {
+            // A black, white or gray wallpaper: its biggest shade, and a darker one
+            val main = swatches.maxByOrNull { it.population }?.rgb ?: return fallback
+            val primary = readable(main, 0.55f, 0.78f)
+            return listOf(primary, readable(main, 0.3f, 0.42f))
+        }
+        val total = colorful.sumOf { it.population }.toFloat()
+        val primary = colorful.maxBy { it.population * (0.4f + it.hsl[1]) }
+        val second = colorful.filter { it !== primary }.maxByOrNull { swatch ->
+            val distance = hueDistance(swatch.hsl[0], primary.hsl[0]) / 180f
+            sqrt(swatch.population / total) * (0.15f + distance) * (0.4f + swatch.hsl[1])
+        }
+        val secondHue = second?.takeIf { hueDistance(it.hsl[0], primary.hsl[0]) > 25f }?.rgb
+        return pair(primary.rgb, secondHue)
     }
 
-    /** The secondary color: the fifth color when there is one, else the most vivid of the four, apart from the dock's. */
-    fun accent(colors: List<Int>): Int {
-        colors.getOrNull(4)?.let { return it }
-        val p = padded(colors)
-        return p.drop(2).maxByOrNull { saturation(it) }?.takeIf { distance(it, p[1]) >= 0.16f } ?: shade(p[1], 0.4f)
-    }
-
-    private fun saturation(c: Int): Float = FloatArray(3).also { ColorUtils.colorToHSL(c, it) }[1]
-
-    /** Android's own reading of a wallpaper that isn't Quartz's. */
+    /** Android's own reading of a wallpaper that isn't Quartz's, made into the same two colors. */
     fun ofSystem(context: Context): List<Int>? = runCatching {
         WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.let { w ->
-            listOfNotNull(w.primaryColor, w.secondaryColor, w.tertiaryColor).map { it.toArgb() or (0xFF shl 24) }
+            val primary = w.primaryColor.toArgb()
+            val other = listOfNotNull(w.secondaryColor, w.tertiaryColor).map { it.toArgb() }
+                .firstOrNull { hueDistance(hue(it), hue(primary)) > 25f }
+            pair(primary, other)
         }
-    }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { padded(it) }
+    }.getOrNull()
 
-    /** Always four: a picture with fewer clear colors gets shades of the ones it has. */
-    fun padded(colors: List<Int>): List<Int> {
-        if (colors.isEmpty()) return fallback
-        val out = colors.take(4).toMutableList()
-        var i = 0
-        while (out.size < 4) out += shade(colors[i++ % colors.size], if (out.size % 2 == 0) 0.3f else 0.18f)
-        return out
+    private fun pair(primary: Int, second: Int?): List<Int> {
+        val p = readable(primary, 0.55f, 0.78f)
+        val s = if (second != null) {
+            readable(second, 0.45f, 0.7f)
+        } else {
+            // One color only: its neighbor on the color wheel
+            val hsl = FloatArray(3).also { ColorUtils.colorToHSL(p, it) }
+            hsl[0] = (hsl[0] + 320f) % 360f
+            hsl[1] = hsl[1].coerceAtLeast(0.7f)
+            hsl[2] = 0.55f
+            ColorUtils.HSLToColor(hsl)
+        }
+        return listOf(p or (0xFF shl 24), s or (0xFF shl 24))
     }
 
-    /** A darker shade of a light color, a lighter one of a dark color. */
-    fun shade(c: Int, amount: Float = 0.25f): Int =
-        ColorUtils.blendARGB(c, if (ColorUtils.calculateLuminance(c) > 0.4) 0xFF000000.toInt() else 0xFFFFFFFF.toInt(), amount)
+    /** The primary and secondary color, from what [of] gave (or a soft purple before there's anything). */
+    fun primary(colors: List<Int>): Int = colors.getOrNull(0) ?: fallback[0]
+    fun secondary(colors: List<Int>): Int = colors.getOrNull(1) ?: fallback[1]
 
-    private fun distance(a: Int, b: Int): Float {
-        val dr = ((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)
-        val dg = ((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)
-        val db = (a and 0xFF) - (b and 0xFF)
-        return sqrt((dr * dr + dg * dg + db * db).toFloat()) / 441.7f
+    /**
+     * The card's four colors from the two, as Lore blends its card: from the primary toward the secondary (linear and
+     * radial use the first two; corners all four, top left to bottom right).
+     */
+    fun cardColors(colors: List<Int>): List<Int> {
+        val p = primary(colors)
+        val s = secondary(colors)
+        return listOf(p, ColorUtils.blendARGB(p, s, 0.55f), ColorUtils.blendARGB(p, s, 0.3f), ColorUtils.blendARGB(p, s, 0.8f))
+    }
+
+    fun readable(color: Int, minLight: Float, maxLight: Float): Int {
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(color, hsl)
+        hsl[2] = hsl[2].coerceIn(minLight, maxLight)
+        return ColorUtils.HSLToColor(hsl)
+    }
+
+    private fun hue(c: Int): Float = FloatArray(3).also { ColorUtils.colorToHSL(c, it) }[0]
+
+    private fun hueDistance(a: Float, b: Float): Float {
+        val d = abs(a - b) % 360f
+        return if (d > 180f) 360f - d else d
     }
 
     /** Kept, so the card has its colors from the first frame after Quartz starts. */
     fun saved(context: Context): List<Int>? = Prefs.get(context).getString(SAVED, null)
-        ?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size >= 4 }
+        ?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }
 
     fun save(context: Context, colors: List<Int>) {
         Prefs.get(context).edit().putString(SAVED, colors.joinToString(",")).apply()
@@ -190,7 +218,8 @@ object WallPalette {
 fun Modifier.cardFill(style: CardStyle): Modifier = drawWithCache {
     val c = style.colors
     val brush = when (style.gradient) {
-        CardGradient.LINEAR -> Brush.linearGradient(listOf(c[0], c[1]), start = Offset.Zero, end = Offset(size.width, size.height))
+        // Top to bottom, as Lore's card
+        CardGradient.LINEAR -> Brush.verticalGradient(listOf(c[0], c[1]))
         CardGradient.RADIAL -> Brush.radialGradient(listOf(c[0], c[1]), center = Offset(size.width / 2f, size.height / 2f), radius = size.maxDimension * 0.75f)
         CardGradient.CORNERS -> null
     }
