@@ -1578,7 +1578,7 @@ fun AppIcon(app: AppEntry, size: Dp, showLabel: Boolean, modifier: Modifier = Mo
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             StyledIcon(app, size, contentDescription = app.label)
-            BadgeOverlay(store, listOf(app.component.packageName), size, Modifier.align(Alignment.TopEnd).offset(x = size * 0.08f, y = -size * 0.08f))
+            BadgeOverlay(store, listOf(app.component.packageName), size, Modifier.align(Alignment.TopEnd))
         }
         if (showLabel) {
             val color = LocalLabelColor.current

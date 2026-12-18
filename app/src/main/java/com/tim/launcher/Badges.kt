@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -104,16 +105,21 @@ fun BadgeOverlay(store: SettingsStore, packages: List<String>, iconSize: Dp, mod
     if (count <= 0) return
     val color = Badges.color(count, store[S.badgeThreshold1], store[S.badgeThreshold2])
     if (store[S.badgeStyle] == BadgeStyle.DOT) {
+        // On the icon's rim, up and to the right (where a round icon's edge is at 45°), inside the icon's own
+        // square: nothing around it (the dock's cells, a folder's tile) cuts it off
         Box(
             modifier
+                .offset(x = -iconSize * 0.03f, y = iconSize * 0.03f)
                 .size(iconSize * 0.24f)
                 .clip(CircleShape)
                 .background(color)
                 .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape),
         )
     } else {
+        // A count sits a little over the top right corner, as before
         Box(
             modifier
+                .offset(x = iconSize * 0.06f, y = -iconSize * 0.06f)
                 .clip(CircleShape)
                 .background(color)
                 .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape)
