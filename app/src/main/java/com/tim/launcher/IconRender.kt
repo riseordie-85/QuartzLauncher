@@ -354,6 +354,25 @@ object IconRender {
         if (stroke.none) return
         val s = SIZE.toFloat()
         val w = stroke.width * s / ICON_DP
+        if (stroke.style == StrokeStyle.SOLID) {
+            // A ring hugging the inside of the shape, cut by the shape itself, so its outer edge is exactly the icon's
+            // edge (corners too). Laid first only over what's there, covering the icon's soft edge pixels so none of
+            // the icon's color fringes outside the border; then laid again normally, so it's solid on a see-through
+            // tile (a folder's veil).
+            val ring = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+            val rc = Canvas(ring)
+            ringPaint.color = stroke.color
+            ringPaint.strokeWidth = 2f * w
+            rc.drawPath(shape, ringPaint)
+            val mask = Bitmap.createBitmap(SIZE, SIZE, Bitmap.Config.ARGB_8888)
+            fillShape(Canvas(mask), shape, 0xFF000000.toInt())
+            rc.drawBitmap(mask, 0f, 0f, keepPaint)
+            canvas.drawBitmap(ring, 0f, 0f, atopPaint)
+            canvas.drawBitmap(ring, 0f, 0f, null)
+            mask.recycle()
+            ring.recycle()
+            return
+        }
         val inset = Path(shape)
         val k = ((s - w) / s).coerceAtLeast(0.5f)
         inset.transform(android.graphics.Matrix().apply { setScale(k, k, s / 2f, s / 2f) })
@@ -697,6 +716,8 @@ object IconRender {
     }
 
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val atopPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
     private val keepPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
 
     /** The icon on a bigger picture with a blurred shadow under it, falling slightly down. */
