@@ -693,14 +693,19 @@ private fun HomePager(
         if (!state.isScrollInProgress && state.currentPage != target) state.animateScrollToPage(target)
     }
 
-    val edgePx = with(LocalDensity.current) { 36.dp.toPx() }
-    val widthPx = screen.widthPx
-    val edge by remember(edgePx, widthPx) {
+    val density = LocalDensity.current
+    val edgePx = with(density) { 36.dp.toPx() }
+    // The home card's own edges (beside the drawer card it has only part of the screen)
+    val region = LocalCardRegion.current
+    val leftPx = with(density) { region.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr).toPx() }
+    val rightPx = screen.widthPx - with(density) { region.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr).toPx() }
+    val edge by remember(edgePx, leftPx, rightPx) {
         derivedStateOf {
+            val x = drag.pointer.x
             when {
-                !drag.active -> 0
-                drag.pointer.x < edgePx -> -1
-                drag.pointer.x > widthPx - edgePx -> 1
+                !drag.active || x < leftPx || x > rightPx -> 0
+                x < leftPx + edgePx -> -1
+                x > rightPx - edgePx -> 1
                 else -> 0
             }
         }

@@ -161,6 +161,7 @@ import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -214,6 +215,9 @@ class DragController {
 
     /** How wide the screen is (px), so a carried widget only lands on a page you can see. */
     var screenWidth = 0f
+
+    /** Where the drawer card beside the home card is (px), or null: letting go over it puts nothing down. */
+    var paneRect: Rect? = null
 
     /** The widget being resized (handles on its edges), and the widget whose menu is open. */
     var resizing by mutableStateOf<String?>(null)
@@ -359,6 +363,11 @@ class DragController {
     }
 
     fun drop(vm: HomeViewModel) {
+        // Let go back over the drawer beside the home card: nothing moves
+        if (paneRect?.contains(pointer) == true) {
+            clear()
+            return
+        }
         val carried = key
         if (carried != null && isWidgetKey(carried)) {
             val id = carried.removePrefix(WIDGET_PREFIX)
@@ -429,6 +438,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     var drawerSearch by remember { mutableStateOf(false) }
     // With the drawer card open beside the home card, "open the drawer" means start typing in it
     var searchRequest by remember { mutableStateOf(0) }
+    // Home or Back clears the drawer beside the home card (its search and keyboard)
+    var paneReset by remember { mutableStateOf(0) }
     // Where the dock is on screen, so an open drawer can leave it visible
     var dockRect by remember { mutableStateOf(Rect.Zero) }
     // And where the card's top bar is, which the drawer card shrinks into as it closes
@@ -467,7 +478,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     val scope = when (screen.posture) {
         Posture.PHONE -> Scope.PHONE
         Posture.COVER -> Scope.COVER
-        Posture.UNFOLDED -> Scope.INNER
+        // (Beside the drawer card, the home card is the cover screen's home screen, its look too)
+        Posture.UNFOLDED -> if (twoCards) Scope.COVER else Scope.INNER
         Posture.TABLET -> Scope.TABLET
     }
     val gridScope = when {
@@ -716,12 +728,22 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     }
     // Side by side there's no drawer to open over the home card
     LaunchedEffect(twoCards) { if (twoCards) drawerOpen = false }
+    // Where the drawer card's half is, in pixels: drops and home screen swipes there don't count
+    val splitPx = (screen.hingeCenterPx ?: (screen.widthPx / 2)).toFloat()
+    val paneRect = when {
+        !twoCards -> null
+        homeLeft -> Rect(splitPx, 0f, screen.widthPx.toFloat(), screen.heightPx.toFloat())
+        else -> Rect(0f, 0f, splitPx, screen.heightPx.toFloat())
+    }
+    SideEffect { drag.paneRect = paneRect }
+    val paneNow by rememberUpdatedState(paneRect)
 
     var hintSeen by remember { mutableStateOf(prefs.getBoolean(Prefs.HINT_SEEN, false)) }
 
     LaunchedEffect(homeTick) {
         // Pressing Home while already home, with nothing open, returns to your home page
         if (homeTick > 0 && !drawerOpen && !panelOpen && !menuOpen && !overviewOpen && !widgetPicker && drag.widgetMenu == null && drag.resizing == null) vm.goHome()
+        if (homeTick > 0) paneReset++
         drawerOpen = false
         panelOpen = false
         menuOpen = false
@@ -733,6 +755,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         drag.resizing = null
     }
     BackHandler {
+        paneReset++
         drawerOpen = false
         panelOpen = false
         menuOpen = false
@@ -816,11 +839,16 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             .fillMaxSize()
             .pointerInput(Unit) {
                 var travel = 0f
+                var inPane = false
                 detectVerticalDragGestures(
-                    onDragStart = { travel = 0f },
+                    onDragStart = {
+                        travel = 0f
+                        // (A swipe on the drawer beside the home card is the drawer's own)
+                        inPane = paneNow?.contains(it) == true
+                    },
                     onDragEnd = {
                         val threshold = 80.dp.toPx()
-                        if (!drag.active && !drawerOpen && openFolder == null && !overviewOpen && SystemClock.uptimeMillis() > multiTouchUntil) {
+                        if (!inPane && !drag.active && !drawerOpen && openFolder == null && !overviewOpen && SystemClock.uptimeMillis() > multiTouchUntil) {
                             if (travel < -threshold) run(store[S.gesture(GestureSlot.SWIPE_UP)])
                             if (travel > threshold) run(store[S.gesture(GestureSlot.SWIPE_DOWN)])
                         }
@@ -833,7 +861,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             .pointerInput(Unit) {
                 // Two-finger gestures: pinch, and two-finger swipe down. Watches without taking touches from anything.
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val onPane = paneNow?.contains(first.position) == true
                     var startDist = -1f
                     var startCenter = Offset.Zero
                     var lastDist = 0f
@@ -855,7 +884,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                             lastCenter = center
                         }
                     } while (event.changes.any { it.pressed })
-                    if (startDist > 0f && !drag.active && !drawerOpen && openFolder == null && !overviewOpen) {
+                    if (!onPane && startDist > 0f && !drag.active && !drawerOpen && openFolder == null && !overviewOpen) {
                         val dy = lastCenter.y - startCenter.y
                         when {
                             lastDist < startDist * 0.65f -> run(store[S.gesture(GestureSlot.PINCH)])
@@ -944,7 +973,10 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                 LocalDrawerProgress provides { 1f },
                 LocalDrawerClosing provides { false },
             ) {
-                AppDrawer(vm, drag, drawerLookFor(paneLook = true), startWithSearch = false, onClose = { }, pane = true, searchRequest = searchRequest)
+                AppDrawer(
+                    vm, drag, drawerLookFor(paneLook = true), startWithSearch = false, onClose = { },
+                    pane = true, searchRequest = searchRequest, reset = paneReset,
+                )
             }
         }
 
@@ -1021,7 +1053,10 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                 val w = screen.widthPx.toFloat()
                 val h = screen.heightPx.toFloat()
                 // On the unfolded screen a folder opens within its own half
-                val region = if (screen.posture == Posture.UNFOLDED && screen.widthDp > screen.heightDp && anchor != null) {
+                val region = if (twoCards) {
+                    // Side by side: within the home card's half
+                    if (homeLeft) Rect(0f, 0f, splitPx, h) else Rect(splitPx, 0f, w, h)
+                } else if (screen.posture == Posture.UNFOLDED && screen.widthDp > screen.heightDp && anchor != null) {
                     val hinge = (screen.hingeCenterPx ?: (screen.widthPx / 2)).toFloat()
                     if (anchor.center.x < hinge) Rect(0f, 0f, hinge, h) else Rect(hinge, 0f, w, h)
                 } else {

@@ -101,6 +101,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
@@ -185,9 +186,11 @@ fun AppDrawer(
     pane: Boolean = false,
     /** Goes up each time the drawer should start typing (the search gesture, the top bar's search). */
     searchRequest: Int = 0,
+    /** Goes up when the drawer beside the home card should clear its search (Home, Back). */
+    reset: Int = 0,
 ) {
     LocalCardStyle.current?.let { card ->
-        CardDrawer(card, vm, drag, look, startWithSearch, onClose, pane, searchRequest)
+        CardDrawer(card, vm, drag, look, startWithSearch, onClose, pane, searchRequest, reset)
         return
     }
     val home = LocalHomeLook.current
@@ -324,6 +327,7 @@ private fun CardDrawer(
     onClose: () -> Unit,
     pane: Boolean,
     searchRequest: Int,
+    reset: Int,
 ) {
     val ink = Color.White
     // Once an app is picked up, the drawer stays invisible until it closes (no flash on drop)
@@ -394,6 +398,7 @@ private fun CardDrawer(
                 DrawerBody(
                     vm, drag, look.copy(railOnRight = false), ink, full = false, startWithSearch,
                     onPickUp = { if (!pane) carried = true }, onClose = onClose, searchRequest = searchRequest,
+                    pane = pane, reset = reset,
                 )
             }
         }
@@ -414,10 +419,12 @@ private fun CardSearchBar(
 ) {
     val requester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    // Only a new request counts (not one from before the drawer last came back, say after folding)
+    val seen = remember { searchRequest }
     LaunchedEffect(focus, searchRequest) {
-        if (focus || searchRequest > 0) {
+        if (focus || searchRequest != seen) {
             runCatching { requester.requestFocus() }
-            if (searchRequest > 0) keyboard?.show()
+            if (searchRequest != seen) keyboard?.show()
         }
     }
     val progress0 = LocalDrawerProgress.current
@@ -557,6 +564,8 @@ private fun DrawerBody(
     onPickUp: () -> Unit,
     onClose: () -> Unit,
     searchRequest: Int = 0,
+    pane: Boolean = false,
+    reset: Int = 0,
 ) {
     val context = LocalContext.current
     // Read straight away (not after the first frame), so a remembered tab is there when the drawer opens
@@ -591,9 +600,18 @@ private fun DrawerBody(
     // The card: search across the top, then the rail (tabs and shortcuts) beside the apps
     if (card != null) {
         val progress = LocalDrawerProgress.current
-        // Opening an app also clears the search (the drawer beside the home card stays open)
-        val close: () -> Unit = {
+        // Beside the home card the drawer stays open: opening an app (or Home, or Back) clears its search, its
+        // keyboard and its cursor. (The drawer that closes keeps its words, which melt into the top bar.)
+        val focusManager = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        val clearPane: () -> Unit = {
             query = ""
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
+        LaunchedEffect(reset) { if (pane && reset > 0) clearPane() }
+        val close: () -> Unit = {
+            if (pane) clearPane()
             onClose()
         }
         val closing = LocalDrawerClosing.current
