@@ -11,6 +11,10 @@ A simpler look, after Quartz Lore: the home screen and the app drawer are each o
 - **Drawer card:** swipe up and the dock morphs into the search bar, the tabs slide in from the left and the letters ripple in; closing shrinks the card back into the top bar. The chosen tab sits on the secondary color.
 - **Side by side:** unfolded (and on tablets, if you turn it on), the drawer card stays open on one half and the cover screen's home card is on the other. The top bar leaves search out there, since the drawer's search is right beside it.
 - **Page bubbles instead of dots:** while the pages move, each dock icon shrinks into a bubble and the bubbles spread out to one per page; the page you're on grows into its color as you swipe, and when the pages stop the bubbles slide back and the icons pop out of them. Bubbles get a border when the dock has one.
+- **One font:** your font for the home screen, dock, drawer and top bar; widgets (the flip clock too) follow it unless you give them a widget font.
+- **Settings and setup in a dark card:** like the drawer, rising in over the blurred home screen; screens slide in from the right and panels fade up; the card's secondary color is the accent. Slimmer: no old dock, drawer or icon styles. Setup asks for the wallpaper, then styles the home card and the icons with live previews.
+- **Weather page in a card:** in the home card's colors, with a black top bar and darker panels; switching places slides.
+- **Theme files version 2:** carry the card look; version 1 files still load.
 - **Icons and folders:** one look everywhere: Shape, Standard (as the app drew it), Minimal (one color on a plate in the secondary color or your own) or an icon pack, each with an optional border (icons with no shape get a border around their own outline). Folders match the icons or take one color, and any folder can have its own (⋯ › Color).
 
 ## Phase 9: what's new (so far)
