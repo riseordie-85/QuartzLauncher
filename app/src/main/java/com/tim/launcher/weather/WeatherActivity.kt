@@ -144,7 +144,8 @@ class WeatherActivity : ComponentActivity() {
                 // The background overlay, as on the home card (picked up once its blurred copy is ready)
                 val gen = com.tim.launcher.wallpaper.WallCache.generation
                 val overlayGlass = remember(gen) {
-                    if (overlayOn) com.tim.launcher.wallpaper.WallCache.glass(this, dm.widthPixels, dm.heightPixels, store[S.cardOverlayBlur].amount) else null
+                    val blur = store[S.cardOverlayBlur].amount
+                    if (overlayOn) com.tim.launcher.wallpaper.WallCache.glass(this, dm.widthPixels, dm.heightPixels, blur)?.takeIf { it.blurred == (blur > 0f) } else null
                 }
                 val card = base.copy(overlay = overlayGlass, overlayAlpha = com.tim.launcher.overlayAlpha(store[S.cardOverlayOpacity]))
                 val rise = remember { Animatable(0f) }

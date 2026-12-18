@@ -282,7 +282,7 @@ internal fun CardPreview(store: SettingsStore, palette: List<Int>, modifier: Mod
     // The background overlay, as on the home card (here simply laid across the little card)
     val overlayBlur = store[S.cardOverlayBlur].amount
     val overlay = remember(gen, overlayBlur, store[S.cardOverlay]) {
-        if (store[S.cardOverlay] && WallCache.isActive(context)) WallCache.glass(context, dm.widthPixels, dm.heightPixels, overlayBlur) else null
+        if (store[S.cardOverlay] && WallCache.isActive(context)) WallCache.glass(context, dm.widthPixels, dm.heightPixels, overlayBlur)?.takeIf { it.blurred == (overlayBlur > 0f) } else null
     }
     val overlayImage = remember(overlay) { overlay?.bitmap?.asImageBitmap() }
     val overlayShown by androidx.compose.animation.core.animateFloatAsState(

@@ -328,19 +328,25 @@ fun overlayAlpha(opacity: Level): Float = when (opacity) {
 @Composable
 fun Modifier.cardOverlay(style: CardStyle): Modifier {
     val glass = style.overlay
-    val shown by animateFloatAsState(if (glass != null) style.overlayAlpha else 0f, tween(500), label = "overlay")
-    if (glass == null && shown <= 0f) return this
-    val image = remember(glass) { glass?.bitmap?.asImageBitmap() }
-    val at = remember { floatArrayOf(0f, 0f) }
+    // (Read while drawing, so the fade doesn't recompose the card every frame)
+    val shown = animateFloatAsState(if (glass != null) style.overlayAlpha else 0f, tween(500), label = "overlay")
+    // The copy being shown, kept after the overlay is turned off so it can fade out
+    val current = remember(glass) { glass?.let { it.bitmap.asImageBitmap() to it } }
+    val kept = remember { arrayOfNulls<Pair<ImageBitmap, WallCache.Glass>>(1) }
+    if (current != null) kept[0] = current
+    val drawn = kept[0] ?: return this
+    // Where the card is in the window, so the copy lines up with the wallpaper behind (redrawn when it moves)
+    var at by remember { mutableStateOf(Offset.Zero) }
     return this
-        .onGloballyPositioned { val p = it.positionInWindow(); at[0] = p.x; at[1] = p.y }
+        .onGloballyPositioned { at = it.positionInWindow() }
         .drawBehind {
-            if (image != null && glass != null && shown > 0f) {
+            val a = shown.value
+            if (a > 0f) {
                 drawImage(
-                    image,
-                    dstOffset = IntOffset((-at[0]).roundToInt(), (-at[1]).roundToInt()),
-                    dstSize = IntSize(glass.screenW, glass.screenH),
-                    alpha = shown,
+                    drawn.first,
+                    dstOffset = IntOffset((-at.x).roundToInt(), (-at.y).roundToInt()),
+                    dstSize = IntSize(drawn.second.screenW, drawn.second.screenH),
+                    alpha = a,
                     filterQuality = FilterQuality.Low,
                 )
             }

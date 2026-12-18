@@ -609,7 +609,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     val overlayOn = store[S.cardOverlay]
     val overlayBlur = store[S.cardOverlayBlur].amount
     val overlayGlass = remember(wallGen, quartzWallpaper, overlayOn, screen.widthPx, screen.heightPx, overlayBlur, vm.coverLeft) {
-        if (quartzWallpaper && overlayOn) WallCache.glass(activity, screen.widthPx, screen.heightPx, overlayBlur) else null
+        // (Only a copy at a blur like the one asked for: not the sharp one shown while the blurred one is made)
+        if (quartzWallpaper && overlayOn) WallCache.glass(activity, screen.widthPx, screen.heightPx, overlayBlur)?.takeIf { it.blurred == (overlayBlur > 0f) } else null
     }
     val card = CardStyle.of(store, palette ?: emptyList()).copy(
         searchBeside = twoCards,

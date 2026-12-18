@@ -129,7 +129,7 @@ object WallCache {
             wanted.getOrPut(size) { ArrayDeque() }.apply {
                 remove(key)
                 addLast(key)
-                // (The home screen asks for up to three at once: around the card, its colors and the overlay)
+                // (The home screen asks for three at once (around the card, its colors, the overlay), with room for Settings')
                 while (this.size > 5) removeFirst()
             }
             if (pending.add(key)) {

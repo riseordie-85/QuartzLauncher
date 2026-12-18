@@ -146,7 +146,6 @@ data class DrawerLook(
 /** How big drawer icons are (Settings › Icons and folders › Icon sizes). */
 private val LocalDrawerIconScale = staticCompositionLocalOf { 1f }
 
-/** Clamps a size between [min] and [max], even on a screen smaller than [min]. */
 /**
  * The app drawer: a card the size and place of the home card (see [CardDrawer]). Tabs (yours, or Android's
  * categories) and shortcuts run down a rail, search sits on top, and apps show as a grid, a list or swipeable

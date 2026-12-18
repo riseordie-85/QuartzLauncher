@@ -116,7 +116,7 @@ fun BadgeOverlay(store: SettingsStore, packages: List<String>, iconSize: Dp, mod
                 .border(1.5.dp, Color.White.copy(alpha = 0.9f), CircleShape),
         )
     } else {
-        // A count sits a little over the top right corner, as before
+        // A count sits a little over the top right corner
         Box(
             modifier
                 .offset(x = iconSize * 0.06f, y = -iconSize * 0.06f)

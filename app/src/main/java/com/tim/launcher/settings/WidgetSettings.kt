@@ -319,7 +319,8 @@ private fun Choice(label: String, icon: androidx.compose.ui.graphics.ImageBitmap
 @Composable
 internal fun WidgetPreview(store: SettingsStore, kind: WidgetKind, widget: com.tim.launcher.HomeWidget? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val card = androidx.compose.runtime.remember { com.tim.launcher.CardStyle.of(store, com.tim.launcher.WallPalette.saved(context) ?: emptyList()) }
+    val palette = com.tim.launcher.WallPalette.current ?: androidx.compose.runtime.remember { com.tim.launcher.WallPalette.saved(context) } ?: emptyList()
+    val card = com.tim.launcher.CardStyle.of(store, palette)
     val look = HomeLook(panel = card.dock, onPanel = card.onDock)
     CompositionLocalProvider(LocalHomeLook provides look, com.tim.launcher.LocalCardStyle provides card) {
         Box(Modifier.fillMaxWidth().height(170.dp).padding(top = 18.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
