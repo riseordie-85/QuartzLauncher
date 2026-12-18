@@ -105,9 +105,10 @@ object WallCache {
     )
 
     private val glass = LinkedHashMap<String, Glass>()
-    private val latest = HashMap<String, Glass>()
+    private val latest = LinkedHashMap<String, Glass>()
     private val pending = HashSet<String>()
-    private val wanted = HashMap<String, String>()
+    /** The copies last asked for at each screen size (a few: the card and the glass each want their own blur). */
+    private val wanted = HashMap<String, ArrayDeque<String>>()
 
     /**
      * The wallpaper of a [w]×[h] screen, small and blurred by [blur] (0–1). If it isn't ready yet it's made in the
@@ -121,13 +122,19 @@ object WallCache {
         val level = (blur.coerceIn(0f, 1f) * 50).roundToInt()
         val size = "${w}x$h"
         val key = "$size|$level|${frame.config.toJson()}|${frame.mode}|${frame.from}|${frame.aspect}"
+        // The last copy made at this size and blur: shown while a newer one is made
+        val slot = "$size|$level"
         synchronized(this) {
             glass[key]?.let { return it }
-            wanted[size] = key
+            wanted.getOrPut(size) { ArrayDeque() }.apply {
+                remove(key)
+                addLast(key)
+                while (this.size > 3) removeFirst()
+            }
             if (pending.add(key)) {
                 worker.execute {
                     // Dragging a slider asks for a new copy on every step: skip the ones that are already out of date
-                    val stale = synchronized(this) { wanted[size] != key }
+                    val stale = synchronized(this) { wanted[size]?.contains(key) != true }
                     val made = if (stale) {
                         null
                     } else {
@@ -139,7 +146,12 @@ object WallCache {
                         pending.remove(key)
                         if (made != null) {
                             glass[key] = made
+                            latest.remove(slot)
+                            latest[slot] = made
+                            latest.remove(size)
                             latest[size] = made
+                            // (A blur slider asks for many levels: only the newest few are kept)
+                            while (latest.size > 8) latest.remove(latest.keys.first())
                             while (glass.size > 6) glass.remove(glass.keys.first())
                         }
                     }
@@ -148,7 +160,7 @@ object WallCache {
                     if (made != null) main.post { generation++ }
                 }
             }
-            return latest[size]
+            return latest[slot] ?: latest[size]
         }
     }
 

@@ -19,6 +19,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,7 +57,19 @@ import com.tim.launcher.wallpaper.WallCache
 fun CardSettings(ctx: SettingsContext) {
     val store = ctx.store
     val context = LocalContext.current
-    val palette = remember(WallCache.generation) { WallPalette.saved(context) } ?: emptyList()
+    // The wallpaper's colors, read here too (the home screen, underneath, isn't updating while Settings is open)
+    val quartzWallpaper = remember { WallCache.isActive(context) }
+    val dm = context.resources.displayMetrics
+    val gen = WallCache.generation
+    val sharp = remember(gen) {
+        if (quartzWallpaper) WallCache.glass(context, dm.widthPixels, dm.heightPixels, 0f)?.takeIf { !it.blurred } else null
+    }
+    val palette by produceState(WallPalette.saved(context) ?: emptyList(), sharp?.bitmap) {
+        val made = withContext(Dispatchers.Default) {
+            runCatching { sharp?.bitmap?.let { WallPalette.of(it) } ?: if (!quartzWallpaper) WallPalette.ofSystem(context) else null }.getOrNull()
+        }
+        if (made != null) value = made
+    }
     var open by remember { mutableStateOf<String?>(null) }
     fun toggle(id: String) {
         open = if (open == id) null else id
@@ -72,6 +87,14 @@ fun CardSettings(ctx: SettingsContext) {
             LabeledSegmented("How much tint", store[S.cardTintLevel], Level.entries, { it.label }) { store.set(S.cardTintLevel, value = it) }
             RowDivider()
             LabeledSegmented("Blur", store[S.cardBlur], Level.entries, { it.label }) { store.set(S.cardBlur, value = it) }
+            if (!quartzWallpaper) {
+                Text(
+                    "Blur works with Quartz's own wallpaper (Settings › Wallpaper). With another app's, the tint still shows.",
+                    color = Q.TextDim,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                )
+            }
             RowDivider()
             SettingRow("Drop shadow", "A soft shadow under the card") { Toggle(store[S.cardShadow]) { store.set(S.cardShadow, value = it) } }
         }
@@ -131,7 +154,7 @@ fun CardSettings(ctx: SettingsContext) {
             val auto = store[S.cardSecondaryAuto]
             SettingRow("From the wallpaper", "Behind minimal icons, and the drawer's chosen tab") {
                 Toggle(auto) {
-                    if (!it) store.set(S.cardSecondary, value = p[1])
+                    if (!it) store.set(S.cardSecondary, value = WallPalette.accent(palette))
                     store.set(S.cardSecondaryAuto, value = it)
                 }
             }

@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -88,7 +89,8 @@ data class CardStyle(
             } else {
                 listOf(store[S.cardColor1], store[S.cardColor2], store[S.cardColor3], store[S.cardColor4])
             }.map { Color(it) }
-            val secondary = Color(if (store[S.cardSecondaryAuto]) p[1] else store[S.cardSecondary])
+            // The secondary color is the wallpaper's most vivid one (kept apart from the dock's)
+            val secondary = Color(if (store[S.cardSecondaryAuto]) WallPalette.accent(palette) else store[S.cardSecondary])
             val dock = if (store[S.cardDockAuto]) Color(p[1]) else Color(store[S.cardDockColor])
             // Text is judged on the colors that are actually showing
             val shown = if (gradient == CardGradient.CORNERS) colors else colors.take(2)
@@ -119,19 +121,32 @@ fun cardTint(tint: CardTint, amount: Float): Color =
 
 /**
  * The wallpaper's main colors, most of the picture first, each clearly different from the ones before: the first
- * leads the card, the second is the dock and the secondary color. Worked out on the phone from a small copy.
+ * leads the card and the second is the dock. A fifth, its most vivid color, is the secondary color. Worked out on the
+ * phone from a small copy.
  */
 object WallPalette {
     private const val SAVED = "card.palette"
     private val fallback = listOf(0xFF3A2F5C.toInt(), 0xFF8C6CFF.toInt(), 0xFF22304F.toInt(), 0xFF5B3A6E.toInt())
 
     fun of(bitmap: Bitmap): List<Int> {
-        val swatches = Palette.from(bitmap).maximumColorCount(24).clearFilters().generate()
-            .swatches.sortedByDescending { it.population }.map { it.rgb or (0xFF shl 24) }
+        val palette = Palette.from(bitmap).maximumColorCount(24).clearFilters().generate()
+        val swatches = palette.swatches.sortedByDescending { it.population }.map { it.rgb or (0xFF shl 24) }
         val picked = ArrayList<Int>()
         for (c in swatches) if (picked.none { distance(it, c) < 0.16f }) picked += c
-        return padded(picked)
+        val main = padded(picked)
+        val vivid = listOfNotNull(palette.vibrantSwatch, palette.lightVibrantSwatch, palette.darkVibrantSwatch, palette.mutedSwatch)
+            .map { it.rgb or (0xFF shl 24) } + swatches.sortedByDescending { saturation(it) }
+        return main + (vivid.firstOrNull { distance(it, main[1]) >= 0.16f } ?: shade(main[1], 0.4f))
     }
+
+    /** The secondary color: the fifth color when there is one, else the most vivid of the four, apart from the dock's. */
+    fun accent(colors: List<Int>): Int {
+        colors.getOrNull(4)?.let { return it }
+        val p = padded(colors)
+        return p.drop(2).maxByOrNull { saturation(it) }?.takeIf { distance(it, p[1]) >= 0.16f } ?: shade(p[1], 0.4f)
+    }
+
+    private fun saturation(c: Int): Float = FloatArray(3).also { ColorUtils.colorToHSL(c, it) }[1]
 
     /** Android's own reading of a wallpaper that isn't Quartz's. */
     fun ofSystem(context: Context): List<Int>? = runCatching {
@@ -162,7 +177,7 @@ object WallPalette {
 
     /** Kept, so the card has its colors from the first frame after Quartz starts. */
     fun saved(context: Context): List<Int>? = Prefs.get(context).getString(SAVED, null)
-        ?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 4 }
+        ?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size >= 4 }
 
     fun save(context: Context, colors: List<Int>) {
         Prefs.get(context).edit().putString(SAVED, colors.joinToString(",")).apply()
@@ -172,16 +187,18 @@ object WallPalette {
 // ---- Drawing ----
 
 /** The card's own colors: a linear or radial gradient, or four corners blending into each other. */
-fun Modifier.cardFill(style: CardStyle): Modifier = drawBehind {
+fun Modifier.cardFill(style: CardStyle): Modifier = drawWithCache {
     val c = style.colors
-    when (style.gradient) {
-        CardGradient.LINEAR -> drawRect(Brush.linearGradient(listOf(c[0], c[1]), start = Offset.Zero, end = Offset(size.width, size.height)))
-        CardGradient.RADIAL -> drawRect(Brush.radialGradient(listOf(c[0], c[1]), center = center, radius = size.maxDimension * 0.75f))
-        CardGradient.CORNERS -> drawImage(
-            Corners.image(c.map { it.toArgb() }),
-            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-            filterQuality = FilterQuality.Low,
-        )
+    val brush = when (style.gradient) {
+        CardGradient.LINEAR -> Brush.linearGradient(listOf(c[0], c[1]), start = Offset.Zero, end = Offset(size.width, size.height))
+        CardGradient.RADIAL -> Brush.radialGradient(listOf(c[0], c[1]), center = center, radius = size.maxDimension * 0.75f)
+        CardGradient.CORNERS -> null
+    }
+    val corners = if (brush == null) Corners.image(c.map { it.toArgb() }) else null
+    val dst = IntSize(size.width.roundToInt(), size.height.roundToInt())
+    onDrawBehind {
+        if (brush != null) drawRect(brush)
+        if (corners != null) drawImage(corners, dstSize = dst, filterQuality = FilterQuality.Low)
     }
 }
 

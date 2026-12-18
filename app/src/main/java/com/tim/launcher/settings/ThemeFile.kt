@@ -31,7 +31,15 @@ object ThemeFile {
     private val placeKeys: List<Setting<*>> = S.iconsDock.look + S.iconsDrawer.look
 
     /** Everything a theme carries, apart from [placeKeys] and the wallpaper. */
-    private val keys: List<Setting<*>> = (DockPresets.keys + IconPresets.keys + listOf(S.iconsMatch, S.widgetColor, S.widgetAccent, S.weatherIcons, S.badgeStyle) + fontKeys).distinct()
+    private val keys: List<Setting<*>> = (
+        DockPresets.keys + IconPresets.keys + listOf(S.iconsMatch, S.widgetColor, S.widgetAccent, S.weatherIcons, S.badgeStyle) + fontKeys +
+            // The card look
+            listOf(
+                S.cardTint, S.cardTintLevel, S.cardBlur, S.cardShadow, S.cardGradient, S.cardColorsAuto,
+                S.cardColor1, S.cardColor2, S.cardColor3, S.cardColor4, S.cardDockAuto, S.cardDockColor, S.cardDockBorder,
+                S.cardDockBorderColor, S.cardSecondaryAuto, S.cardSecondary, S.topBar,
+            )
+        ).distinct()
 
     private val fontKeys: List<Setting<String>> get() = listOf(S.fontHome, S.fontDock, S.fontDrawer, S.fontWidgets)
 

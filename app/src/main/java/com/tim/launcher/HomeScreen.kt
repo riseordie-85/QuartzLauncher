@@ -569,13 +569,23 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     val cardGlass = remember(wallGen, quartzWallpaper, screen.widthPx, screen.heightPx, cardBlur, vm.coverLeft) {
         if (quartzWallpaper) WallCache.glass(activity, screen.widthPx, screen.heightPx, cardBlur) else null
     }
-    val cardBitmap = cardGlass?.bitmap
+    // Colors come from an unblurred copy, so changing the blur doesn't change them. Another app's wallpaper is
+    // read again each time the home screen comes back, in case it changed.
+    val sharp = remember(wallGen, quartzWallpaper, screen.widthPx, screen.heightPx, vm.coverLeft) {
+        if (quartzWallpaper) WallCache.glass(activity, screen.widthPx, screen.heightPx, 0f)?.takeIf { !it.blurred } else null
+    }
+    val sharpBitmap = sharp?.bitmap
+    var resumes by remember { mutableStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        resumes++
+        onPauseOrDispose { }
+    }
     val savedPalette = remember { WallPalette.saved(activity) }
-    val palette by produceState(savedPalette, cardBitmap, quartzWallpaper, wallGen) {
+    val palette by produceState(savedPalette, sharpBitmap, quartzWallpaper, if (quartzWallpaper) 0 else resumes) {
         val made = withContext(Dispatchers.Default) {
-            runCatching { cardBitmap?.let { WallPalette.of(it) } ?: WallPalette.ofSystem(activity) }.getOrNull()
+            runCatching { sharpBitmap?.let { WallPalette.of(it) } ?: if (!quartzWallpaper) WallPalette.ofSystem(activity) else null }.getOrNull()
         }
-        if (made != null) {
+        if (made != null && made != value) {
             value = made
             WallPalette.save(activity, made)
         }
@@ -615,7 +625,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         carryOver = carryOver,
         innerCols = store[S.gridCols, Scope.INNER],
         innerRows = store[S.gridRows, Scope.INNER],
-        dockPosition = store.dockPositionOn(scope),
+        // The card has no top dock: it sits at the bottom (and the drawer leaves room for it there)
+        dockPosition = store.dockPositionOn(scope).let { if (it == DockPosition.TOP) DockPosition.BOTTOM else it },
         dockLength = store[S.dockLength, scope],
         dockAlign = store[S.dockAlign, scope],
         dockIconAlign = store[S.dockIconAlign, scope],
@@ -856,7 +867,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             val position = look.dockPosition
             val keepDock = !store[S.drawerHideDock, scope] && position != DockPosition.NONE && dockRect != Rect.Zero
             // The drawer can run under the dock instead of stopping at it; the dock is then drawn again on top
-            val behindDock = keepDock && store[S.drawerBehindDock]
+            val behindDock = keepDock && store[S.drawerBehindDock] && LocalCardStyle.current == null
             val gap = with(density) {
                 when {
                     !keepDock || behindDock -> PaddingValues(0.dp)

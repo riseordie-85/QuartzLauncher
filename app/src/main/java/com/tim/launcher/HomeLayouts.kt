@@ -252,7 +252,8 @@ private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, d
                 .clip(shape)
                 .cardFill(card),
         ) {
-            CompositionLocalProvider(LocalLabelColor provides card.onCard) {
+            // Frosted icons and folders on the card show the card, not holes through to the wallpaper
+            CompositionLocalProvider(LocalLabelColor provides card.onCard, LocalGlass provides null) {
                 Column(Modifier.fillMaxSize()) {
                     if (card.topBar != TopBar.OFF) CardTopBar(card.topBar, look.openSearch)
                     val pad = 10.dp
@@ -278,7 +279,7 @@ private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, d
                             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = pad), content = content)
                             DockBar(
                                 dock, vertical = false, vm, drag, DockPosition.BOTTOM,
-                                outer = Modifier.padding(horizontal = 14.dp).padding(top = 4.dp, bottom = 14.dp),
+                                outer = Modifier.padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 14.dp),
                                 inner = Modifier,
                             )
                         }
@@ -366,7 +367,7 @@ private fun DockBar(
     val padAcross = if (card != null) 6.dp else style.padding.dp
     val waveRoom = if (card != null) 0.dp else style.waveRoom
     val outerRoom = if (card != null) 0.dp else style.outerRoom
-    fun endRoomFor(depth: Dp) = if (card != null) 12.dp else 8.dp + style.endRoom(depth)
+    fun endRoomFor(depth: Dp) = if (card != null) 10.dp else 8.dp + style.endRoom(depth)
     fun surface(depth: Dp): Modifier = if (card != null) {
         val pill = RoundedCornerShape(50)
         Modifier
@@ -382,7 +383,8 @@ private fun DockBar(
     if (!vertical) {
         BoxWithConstraints(modifier.fillMaxWidth().onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) }, contentAlignment = Alignment.Center) {
             val iconSize = 56.dp * look.dockIconScale
-            val cellW = maxOf(72.dp, iconSize + 16.dp)
+            // The card's pill sits inside the card's margins: its cells are a little narrower, so five fit a phone
+            val cellW = if (card != null) maxOf(60.dp, iconSize + 8.dp) else maxOf(72.dp, iconSize + 16.dp)
             val cellH = iconSize + if (look.labelsDock) 36.dp else 20.dp
             val depth = cellH + padAcross * 2 + waveRoom + outerRoom
             val ends = endRoomFor(depth)
@@ -752,8 +754,10 @@ private fun PageDots(count: Int, current: Int) {
 private fun halfWidth(screen: ScreenState, available: Dp): Dp {
     val density = LocalDensity.current
     val gap = HINGE_GAP_DP.dp
+    // Where the pages start: the screen edge's padding, or the card's margin and its own padding
+    val start = if (LocalCardStyle.current != null) 20.dp else SIDE_PAD_DP.dp
     val hingeLocal = screen.hingeCenterPx
-        ?.let { with(density) { it.toDp() } - SIDE_PAD_DP.dp }
+        ?.let { with(density) { it.toDp() } - start }
         ?: (available / 2)
     return (hingeLocal - gap / 2).coerceIn(0.dp, available)
 }
