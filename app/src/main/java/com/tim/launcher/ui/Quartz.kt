@@ -63,14 +63,15 @@ import androidx.compose.ui.unit.sp
  * buttons, what's chosen), kept light enough to show on the dark card; violet until it's known.
  */
 object Q {
-    private var accent by mutableStateOf(Color(0xFF8C6CFF))
-    val Accent: Color get() = accent
-    val AccentSoft: Color get() = accent.copy(alpha = 0.2f)
+    // (Not "accent": its getter would clash with [Accent]'s on the JVM)
+    private var current by mutableStateOf(Color(0xFF8C6CFF))
+    val Accent: Color get() = current
+    val AccentSoft: Color get() = current.copy(alpha = 0.2f)
 
     /** Text and thumbs on the accent. */
     val OnAccent: Color
         get() {
-            val c = accent.toArgb()
+            val c = current.toArgb()
             return if (ColorUtils.calculateContrast(0xFF15141C.toInt(), c) >= ColorUtils.calculateContrast(0xFFFFFFFF.toInt(), c)) Color(0xFF15141C) else Color.White
         }
 
@@ -83,7 +84,7 @@ object Q {
             hsl[2] = (hsl[2] + 0.06f).coerceAtMost(0.9f)
             c = Color(ColorUtils.HSLToColor(hsl))
         }
-        if (c != accent) accent = c
+        if (c != current) current = c
     }
     val Text = Color(0xFFF4F2FA)
     val TextDim = Color(0xB3F4F2FA)
