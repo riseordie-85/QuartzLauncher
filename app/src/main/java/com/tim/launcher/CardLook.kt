@@ -191,7 +191,7 @@ fun Modifier.cardFill(style: CardStyle): Modifier = drawWithCache {
     val c = style.colors
     val brush = when (style.gradient) {
         CardGradient.LINEAR -> Brush.linearGradient(listOf(c[0], c[1]), start = Offset.Zero, end = Offset(size.width, size.height))
-        CardGradient.RADIAL -> Brush.radialGradient(listOf(c[0], c[1]), center = center, radius = size.maxDimension * 0.75f)
+        CardGradient.RADIAL -> Brush.radialGradient(listOf(c[0], c[1]), center = Offset(size.width / 2f, size.height / 2f), radius = size.maxDimension * 0.75f)
         CardGradient.CORNERS -> null
     }
     val corners = if (brush == null) Corners.image(c.map { it.toArgb() }) else null
