@@ -65,6 +65,7 @@ import com.tim.launcher.ui.fadeUp
 import com.tim.launcher.ui.LocalStagger
 import com.tim.launcher.ui.Stagger
 import com.tim.launcher.cardFill
+import com.tim.launcher.cardOverlay
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.CompositionLocalProvider
@@ -133,11 +134,19 @@ class WeatherActivity : ComponentActivity() {
         val start = intent.getStringExtra(EXTRA_PLACE) ?: Weather.ME
         // The home card's look: the weather sits on a card in its colors, over the blurred home screen
         val store = SettingsStore.get(this)
-        val card = com.tim.launcher.CardStyle.of(store, com.tim.launcher.WallPalette.saved(this) ?: emptyList())
-        Q.useAccent(card.secondary)
+        val dm = resources.displayMetrics
+        val overlayOn = store[S.cardOverlay] && com.tim.launcher.wallpaper.WallCache.isActive(this)
+        val base = com.tim.launcher.CardStyle.of(store, com.tim.launcher.WallPalette.saved(this) ?: emptyList())
+        Q.useAccent(base.secondary)
         setContent {
             QuartzTheme {
                 BackHandler { finish() }
+                // The background overlay, as on the home card (picked up once its blurred copy is ready)
+                val gen = com.tim.launcher.wallpaper.WallCache.generation
+                val overlayGlass = remember(gen) {
+                    if (overlayOn) com.tim.launcher.wallpaper.WallCache.glass(this, dm.widthPixels, dm.heightPixels, store[S.cardOverlayBlur].amount) else null
+                }
+                val card = base.copy(overlay = overlayGlass, overlayAlpha = com.tim.launcher.overlayAlpha(store[S.cardOverlayOpacity]))
                 val rise = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { rise.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
                 val shape = RoundedCornerShape(com.tim.launcher.CARD_RADIUS)
@@ -157,7 +166,8 @@ class WeatherActivity : ComponentActivity() {
                             }
                             .then(if (card.shadow) Modifier.shadow(24.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
                             .clip(shape)
-                            .cardFill(card),
+                            .cardFill(card)
+                            .cardOverlay(card),
                     ) {
                         WeatherPage(start, card.onCard) { finish() }
                     }

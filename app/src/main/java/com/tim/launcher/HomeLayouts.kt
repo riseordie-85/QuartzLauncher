@@ -277,7 +277,8 @@ private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, d
                 .fillMaxSize()
                 .then(if (card.shadow) Modifier.shadow(30.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
                 .clip(shape)
-                .cardFill(card),
+                .cardFill(card)
+                .cardOverlay(card),
         ) {
             // Frosted icons and folders on the card show the card, not holes through to the wallpaper
             CompositionLocalProvider(LocalLabelColor provides card.onCard, LocalGlass provides null) {

@@ -129,7 +129,8 @@ object WallCache {
             wanted.getOrPut(size) { ArrayDeque() }.apply {
                 remove(key)
                 addLast(key)
-                while (this.size > 3) removeFirst()
+                // (The home screen asks for up to four at once: around the card, its colors, the overlay, the old glass)
+                while (this.size > 5) removeFirst()
             }
             if (pending.add(key)) {
                 worker.execute {

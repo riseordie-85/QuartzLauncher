@@ -22,6 +22,11 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.tim.launcher.settings.Level
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.IntOffset
 import com.tim.launcher.settings.CardShadowStyle
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,6 +134,9 @@ data class CardStyle(
     val onDock: Color,
     /** The drawer card is open beside the home card, with its own search bar: the top bar leaves search out. */
     val searchBeside: Boolean = false,
+    /** The background overlay: the wallpaper's blurred copy, laid over the card's colors at [overlayAlpha]. */
+    val overlay: WallCache.Glass? = null,
+    val overlayAlpha: Float = 0f,
 ) {
     companion object {
         fun of(store: SettingsStore, palette: List<Int>): CardStyle {
@@ -299,6 +307,41 @@ fun Modifier.cardFill(style: CardStyle): Modifier = drawWithCache {
         if (brush != null) drawRect(brush)
         if (corners != null) drawImage(corners, dstSize = dst, filterQuality = FilterQuality.Low)
     }
+}
+
+/** How much of the wallpaper the background overlay shows, as in Lore: Off is all of it, Most a little. */
+fun overlayAlpha(opacity: Level): Float = when (opacity) {
+    Level.OFF -> 1f
+    Level.SOME -> 0.7f
+    Level.MORE -> 0.48f
+    Level.MOST -> 0.3f
+}
+
+/**
+ * Lore's background overlay on the card: the wallpaper's blurred copy over the card's colors, lined up with the
+ * wallpaper behind (so it reads as the wallpaper showing through), at [CardStyle.overlayAlpha]. Goes after
+ * [cardFill]. Changes of strength fade.
+ */
+@Composable
+fun Modifier.cardOverlay(style: CardStyle): Modifier {
+    val glass = style.overlay
+    val shown by animateFloatAsState(if (glass != null) style.overlayAlpha else 0f, tween(500), label = "overlay")
+    if (glass == null && shown <= 0f) return this
+    val image = remember(glass) { glass?.bitmap?.asImageBitmap() }
+    val at = remember { floatArrayOf(0f, 0f) }
+    return this
+        .onGloballyPositioned { val p = it.positionInWindow(); at[0] = p.x; at[1] = p.y }
+        .drawBehind {
+            if (image != null && glass != null && shown > 0f) {
+                drawImage(
+                    image,
+                    dstOffset = IntOffset((-at[0]).roundToInt(), (-at[1]).roundToInt()),
+                    dstSize = IntSize(glass.screenW, glass.screenH),
+                    alpha = shown,
+                    filterQuality = FilterQuality.Low,
+                )
+            }
+        }
 }
 
 /** Four corner colors blended across a small grid, scaled up smoothly (it's soft enough not to need more). */

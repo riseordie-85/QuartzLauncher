@@ -27,6 +27,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -103,6 +108,27 @@ fun CardSettings(ctx: SettingsContext) {
                 LabeledSegmented("Shadow", store[S.cardShadowStyle], CardShadowStyle.entries, {
                     if (it == CardShadowStyle.GLOW) "Glow (the card's color)" else "Shadow (dark)"
                 }) { store.set(S.cardShadowStyle, value = it) }
+            }
+        }
+
+        SectionLabel("Background overlay")
+        GlassPanel {
+            val on = store[S.cardOverlay]
+            SettingRow("Background overlay", "The wallpaper shows through the card's colors, as in Lore") {
+                Toggle(on) { store.set(S.cardOverlay, value = it) }
+            }
+            if (on) {
+                RowDivider()
+                LabeledSegmented("Blur", store[S.cardOverlayBlur], Level.entries, { it.label }) { store.set(S.cardOverlayBlur, value = it) }
+                RowDivider()
+                LabeledSegmented("Opacity", store[S.cardOverlayOpacity], Level.entries, { it.label }) { store.set(S.cardOverlayOpacity, value = it) }
+                Text(
+                    if (quartzWallpaper) "Off shows all of the wallpaper over the colors; Most only a little of it."
+                    else "The overlay needs Quartz's own wallpaper (Settings › Wallpaper).",
+                    color = Q.TextDim,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+                )
             }
         }
 
@@ -253,6 +279,15 @@ internal fun CardPreview(store: SettingsStore, palette: List<Int>, modifier: Mod
     }
     val card = CardStyle.of(store, palette)
     val tint = cardTint(store[S.cardTint], store[S.cardTintLevel].amount)
+    // The background overlay, as on the home card (here simply laid across the little card)
+    val overlayBlur = store[S.cardOverlayBlur].amount
+    val overlay = remember(gen, overlayBlur, store[S.cardOverlay]) {
+        if (store[S.cardOverlay] && WallCache.isActive(context)) WallCache.glass(context, dm.widthPixels, dm.heightPixels, overlayBlur) else null
+    }
+    val overlayImage = remember(overlay) { overlay?.bitmap?.asImageBitmap() }
+    val overlayShown by androidx.compose.animation.core.animateFloatAsState(
+        if (overlayImage != null) com.tim.launcher.overlayAlpha(store[S.cardOverlayOpacity]) else 0f, label = "overlay",
+    )
     Box(modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
         Box(Modifier.fillMaxHeight().aspectRatio(aspect).clip(RoundedCornerShape(16.dp)).background(Color(0xFF15141C))) {
             CardBackdrop(glass, tint)
@@ -263,7 +298,17 @@ internal fun CardPreview(store: SettingsStore, palette: List<Int>, modifier: Mod
                     .padding(horizontal = 6.dp, vertical = 10.dp)
                     .then(if (card.shadow) Modifier.shadow(10.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
                     .clip(shape)
-                    .cardFill(card),
+                    .cardFill(card)
+                    .drawBehind {
+                        if (overlayImage != null && overlayShown > 0f) {
+                            drawImage(
+                                overlayImage,
+                                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                                alpha = overlayShown,
+                                filterQuality = FilterQuality.Low,
+                            )
+                        }
+                    },
             ) {
                 Column(Modifier.fillMaxSize().padding(6.dp)) {
                     if (card.topBar != TopBar.OFF) {

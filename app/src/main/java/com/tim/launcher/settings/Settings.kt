@@ -339,6 +339,11 @@ object S {
     val cardSplitUnfolded = Setting("card.splitUnfolded", true, BoolCodec)
     val cardSplitTablet = Setting("card.splitTablet", false, BoolCodec)
     val cardShadowStyle = Setting("card.shadowStyle", CardShadowStyle.GLOW, EnumCodec(CardShadowStyle.entries.toTypedArray()))
+    /** Lore's background overlay: the wallpaper, blurred, showing through the card's colors. */
+    val cardOverlay = Setting("card.overlay", true, BoolCodec)
+    val cardOverlayBlur = Setting("card.overlayBlur", Level.MOST, EnumCodec(Level.entries.toTypedArray()))
+    /** As in Lore: Off is the wallpaper at full strength over the colors, Most only a little of it. */
+    val cardOverlayOpacity = Setting("card.overlayOpacity", Level.MOST, EnumCodec(Level.entries.toTypedArray()))
     /** What the top bar says when it shows your own words (a quote, say). Empty shows the date. */
     val topBarWords = Setting("card.topBarWords", "", StringCodec)
     // Icons on the card (one look for the home screen, dock and drawer)

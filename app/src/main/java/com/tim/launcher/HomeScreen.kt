@@ -619,7 +619,17 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         }
     }
     val cardTintColor = cardTint(store[S.cardTint], store[S.cardTintLevel].amount)
-    val card = CardStyle.of(store, palette ?: emptyList()).copy(searchBeside = twoCards)
+    // The background overlay (Lore's): the wallpaper, blurred as much as you chose, showing through the card
+    val overlayOn = store[S.cardOverlay]
+    val overlayBlur = store[S.cardOverlayBlur].amount
+    val overlayGlass = remember(wallGen, quartzWallpaper, overlayOn, screen.widthPx, screen.heightPx, overlayBlur, vm.coverLeft) {
+        if (quartzWallpaper && overlayOn) WallCache.glass(activity, screen.widthPx, screen.heightPx, overlayBlur) else null
+    }
+    val card = CardStyle.of(store, palette ?: emptyList()).copy(
+        searchBeside = twoCards,
+        overlay = overlayGlass,
+        overlayAlpha = overlayAlpha(store[S.cardOverlayOpacity]),
+    )
     // Quartz's accent (Settings, menus) is the card's secondary color
     SideEffect { Q.useAccent(card.secondary) }
     // What shows around the card: Quartz's blurred copy of the wallpaper (or the wallpaper itself, unblurred), tinted
