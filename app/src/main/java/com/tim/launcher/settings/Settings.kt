@@ -442,11 +442,13 @@ object S {
     val weatherIcons = Setting("widget.weatherIcons", WeatherIconStyle.FILL, EnumCodec(WeatherIconStyle.entries.toTypedArray()))
 
     // Fonts (see Fonts for what an id can be)
+    /** Your font: the home screen, dock, drawer and top bar (and the widgets, unless they have their own). */
     val fontHome = Setting("font.home", "system", StringCodec)
-    /** "home" follows the home screen's font. */
+    /** No longer used: the dock and drawer use [fontHome]. (Kept so older theme files still read.) */
     val fontDock = Setting("font.dock", "home", StringCodec)
     val fontDrawer = Setting("font.drawer", "home", StringCodec)
-    val fontWidgets = Setting("font.widgets", "outfit", StringCodec)
+    /** The widgets' font, flip clock included. "home" follows [fontHome]. */
+    val fontWidgets = Setting("font.widgets", "home", StringCodec)
     /** Flip cards turning over, and animated weather icons. Off: they change in place and the icons stay still. */
     val widgetMotion = Setting("widget.motion", true, BoolCodec)
     val weatherSource = Setting("weather.source", WeatherSource.CITY, EnumCodec(WeatherSource.entries.toTypedArray()))

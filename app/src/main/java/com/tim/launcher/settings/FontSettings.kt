@@ -73,15 +73,13 @@ fun FontSettings(ctx: SettingsContext) {
     }
 
     ScreenScaffold(ctx) {
-        ScreenTitle("Fonts", "For app and folder names, and the widgets' numbers and words.")
+        ScreenTitle("Fonts", "One font for the home screen, dock, drawer and top bar. Widgets use it too, unless you give them their own.")
 
-        SectionLabel("Where")
+        SectionLabel("Fonts")
         GlassPanel {
             listOf(
-                Triple("Home screen", S.fontHome, false),
-                Triple("Dock", S.fontDock, true),
-                Triple("App drawer", S.fontDrawer, true),
-                Triple("Widgets", S.fontWidgets, false),
+                Triple("Your font", S.fontHome, false),
+                Triple("Widget font", S.fontWidgets, true),
             ).forEachIndexed { i, (title, setting, followsHome) ->
                 if (i > 0) RowDivider()
                 val id = store[setting]
@@ -137,7 +135,7 @@ private fun FontList(
     onPick: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-        if (followsHome) FontChoice(Fonts.Choice(Fonts.HOME, "Same as home screen"), selected, sample = false, onPick = onPick)
+        if (followsHome) FontChoice(Fonts.Choice(Fonts.HOME, "Same as your font"), selected, sample = false, onPick = onPick)
         Group("Built in")
         Fonts.builtIn.forEach { FontChoice(it, selected, onPick = onPick) }
         if (imported.isNotEmpty()) {

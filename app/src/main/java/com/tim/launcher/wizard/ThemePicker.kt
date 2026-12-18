@@ -193,7 +193,7 @@ internal fun ThemeCard(theme: HomeTheme, w: Dp, h: Dp, apps: List<AppEntry>, cur
     val panel = Color(theme.look.get(S.panelColor)).copy(alpha = theme.look.get(S.panelOpacity).coerceIn(0.05f, 1f))
     // The theme's widget font: one of its own (read from the app's copy) or a built-in one
     val widgetFont by produceState<androidx.compose.ui.text.font.FontFamily?>(null, theme) {
-        value = withContext(Dispatchers.IO) { com.tim.launcher.Fonts.themeFamily(cardContext, theme.look.get(S.fontWidgets), theme.fontFiles) }
+        value = withContext(Dispatchers.IO) { com.tim.launcher.Fonts.themeFamily(cardContext, theme.look.get(S.fontWidgets).let { if (it == com.tim.launcher.Fonts.HOME) theme.look.get(S.fontHome) else it }, theme.fontFiles) }
     }
     val look = HomeLook(panel = panel, dock = style, onPanel = Ink.on(Ink.brightness(panel, wall?.brightness ?: 0.3f)))
     // The theme's icons with your icon pack, which picking a theme keeps
@@ -239,7 +239,7 @@ internal fun ThemeCard(theme: HomeTheme, w: Dp, h: Dp, apps: List<AppEntry>, cur
                     cardColor = Color(theme.cards),
                     accentColor = Color(theme.accent),
                     // (Its font id too, so a built-in one shows at once while a theme's own loads)
-                    fontId = theme.look.get(S.fontWidgets),
+                    fontId = theme.look.get(S.fontWidgets).let { if (it == com.tim.launcher.Fonts.HOME) theme.look.get(S.fontHome) else it },
                     fontFamily = widgetFont,
                 )
                 Spacer(Modifier.weight(1f))

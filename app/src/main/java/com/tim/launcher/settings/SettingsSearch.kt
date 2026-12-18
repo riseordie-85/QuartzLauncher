@@ -142,10 +142,8 @@ object SettingsSearch {
 
             // Fonts
             Item("Fonts", "Settings", Route.FONTS, "typeface lettering text"),
-            Item("Home screen font", "Fonts", Route.FONTS, "labels app names"),
-            Item("Dock font", "Fonts", Route.FONTS, "labels"),
-            Item("Drawer font", "Fonts", Route.FONTS, "app drawer labels"),
-            Item("Widget font", "Fonts", Route.FONTS, "clock numbers outfit"),
+            Item("Your font", "Fonts", Route.FONTS, "labels app names home screen dock drawer top bar"),
+            Item("Widget font", "Fonts", Route.FONTS, "clock flip numbers outfit second"),
             Item("Add fonts", "Fonts › Your fonts", Route.FONTS, "import ttf otf google fonts zip"),
 
             // Gestures

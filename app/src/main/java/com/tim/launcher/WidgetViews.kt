@@ -133,7 +133,8 @@ fun WidgetView(
     val context = LocalContext.current
     val store = remember { SettingsStore.get(context) }
     remember { Weather.loadCache(context); true }
-    val font = fontId ?: store[S.fontWidgets]
+    // The widget font, or your font when the widgets follow it
+    val font = (fontId ?: store[S.fontWidgets]).let { if (it == Fonts.HOME) store[S.fontHome] else it }
     val chosen = remember(font, Fonts.version) { Fonts.family(context, font) }
     val family = fontFamily ?: chosen
     val now = rememberNow()

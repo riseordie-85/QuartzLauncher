@@ -235,7 +235,7 @@ fun MainSettings(ctx: SettingsContext) {
             RowDivider()
             NavRow("Widgets", "Clocks, dates and weather: colors, font, places", Icons.Rounded.Widgets) { ctx.go(Route.WIDGETS) }
             RowDivider()
-            NavRow("Fonts", "Home screen, dock, app drawer, widgets", Icons.Rounded.TextFields) { ctx.go(Route.FONTS) }
+            NavRow("Fonts", "Your font, and the widgets'", Icons.Rounded.TextFields) { ctx.go(Route.FONTS) }
         }
         SectionLabel("Behavior")
         GlassPanel {

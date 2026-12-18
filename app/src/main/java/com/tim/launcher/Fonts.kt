@@ -312,7 +312,7 @@ object Fonts {
 
     /** A short name for [id], for settings rows. */
     fun nameOf(id: String): String = when {
-        id == HOME -> "Same as home screen"
+        id == HOME -> "Same as your font"
         id.startsWith("phone:") -> id.removePrefix("phone:")
         id.startsWith("user:") -> id.removePrefix("user:")
         else -> builtIn.firstOrNull { it.id == id }?.name ?: "Your phone's font"
@@ -322,16 +322,11 @@ object Fonts {
 /** The font for the widgets' numbers and words (set by each widget from Settings › Fonts). */
 val LocalWidgetFont = staticCompositionLocalOf<FontFamily> { Outfit }
 
-/** The font for app and folder names where they're shown: home screen, dock or drawer (from [LocalIconSlot]). */
+/** Your font: app and folder names on the home screen, dock and drawer, and the top bar. One font everywhere. */
 @Composable
 fun labelFont(): FontFamily {
     val context = LocalContext.current
     val store = remember { SettingsStore.get(context) }
-    val home = store[S.fontHome]
-    val id = when (LocalIconSlot.current) {
-        IconSlot.HOME -> home
-        IconSlot.DOCK -> store[S.fontDock].let { if (it == Fonts.HOME) home else it }
-        IconSlot.DRAWER -> store[S.fontDrawer].let { if (it == Fonts.HOME) home else it }
-    }
+    val id = store[S.fontHome]
     return remember(id, Fonts.version) { Fonts.family(context, id) }
 }
