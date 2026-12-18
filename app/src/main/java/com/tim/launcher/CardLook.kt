@@ -22,6 +22,12 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import java.time.format.DateTimeFormatter
+import java.time.ZoneId
+import java.time.LocalDate
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -118,6 +124,8 @@ data class CardStyle(
     /** Labels on the card, and the icons and text on the dock. */
     val onCard: Color,
     val onDock: Color,
+    /** The drawer card is open beside the home card, with its own search bar: the top bar leaves search out. */
+    val searchBeside: Boolean = false,
 ) {
     companion object {
         fun of(store: SettingsStore, palette: List<Int>): CardStyle {
@@ -313,8 +321,19 @@ fun CardBackdrop(glass: WallCache.Glass?, tint: Color) {
  * page; tapping search opens the drawer ready to type.
  */
 @Composable
-fun CardTopBar(bar: TopBar, onSearch: () -> Unit, onBounds: (Rect) -> Unit = {}) {
+fun CardTopBar(bar: TopBar, onSearch: () -> Unit, onBounds: (Rect) -> Unit = {}, searchBeside: Boolean = false) {
     val context = LocalContext.current
+    // Beside the drawer card its search bar is right there, so this bar doesn't show a second one.
+    // (Set to search only, it shows the date instead: nothing to look up, nothing leaves the phone.)
+    val search = bar.search && !searchBeside
+    val weather = bar.weather
+    val today by produceState(LocalDate.now()) {
+        while (true) {
+            val next = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            delay((next - System.currentTimeMillis()).coerceAtLeast(1_000L) + 1_000L)
+            value = LocalDate.now()
+        }
+    }
     val store = remember { SettingsStore.get(context) }
     val font = labelFont()
     val now = Weather.now
@@ -330,25 +349,38 @@ fun CardTopBar(bar: TopBar, onSearch: () -> Unit, onBounds: (Rect) -> Unit = {})
             .onGloballyPositioned { onBounds(it.boundsInRoot()) }
             .clip(RoundedCornerShape(18.dp))
             .background(Color.Black)
-            .clickable { if (bar.weather) WeatherActivity.open(context) else onSearch() }
-            .padding(start = 20.dp, end = if (bar.search) 8.dp else 20.dp),
+            .then(
+                when {
+                    weather -> Modifier.clickable { WeatherActivity.open(context) }
+                    search -> Modifier.clickable(onClick = onSearch)
+                    else -> Modifier
+                },
+            )
+            .padding(start = 20.dp, end = if (search) 8.dp else 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when {
-            bar.weather && bar.search -> {
-                Text(place, color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                Spacer(Modifier.width(14.dp))
-                Text(temps, color = Color.White, fontSize = big, fontFamily = font, maxLines = 1)
-                Spacer(Modifier.weight(1f))
+            weather && search -> {
+                // Place and temperatures together on the left; the search icon right at the end
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(place, color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(14.dp))
+                    Text(temps, color = Color.White, fontSize = big, fontFamily = font, maxLines = 1)
+                }
             }
-            bar.weather -> {
+            weather -> {
                 Text(place, color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(14.dp))
                 Text(temps, color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font, maxLines = 1)
             }
-            else -> Text("Search", color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font, modifier = Modifier.weight(1f))
+            search -> Text("Search", color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font, modifier = Modifier.weight(1f))
+            else -> Text(
+                today.format(DateTimeFormatter.ofPattern("EEEE, MMMM d")),
+                color = Color.White, fontSize = big, fontWeight = FontWeight.Bold, fontFamily = font,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
         }
-        if (bar.search) {
+        if (search) {
             Icon(
                 Icons.Rounded.Search,
                 contentDescription = "Search",

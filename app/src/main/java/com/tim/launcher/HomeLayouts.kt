@@ -258,7 +258,7 @@ private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, d
             // Frosted icons and folders on the card show the card, not holes through to the wallpaper
             CompositionLocalProvider(LocalLabelColor provides card.onCard, LocalGlass provides null) {
                 Column(Modifier.fillMaxSize()) {
-                    CardTopBar(card.topBar, look.openSearch, look.onTopBarBounds)
+                    CardTopBar(card.topBar, look.openSearch, look.onTopBarBounds, card.searchBeside)
                     val pad = 10.dp
                     when (look.dockPosition) {
                         DockPosition.LEFT -> Row(Modifier.weight(1f).fillMaxWidth()) {

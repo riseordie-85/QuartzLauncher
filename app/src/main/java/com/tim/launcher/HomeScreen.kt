@@ -616,7 +616,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         }
     }
     val cardTintColor = cardTint(store[S.cardTint], store[S.cardTintLevel].amount)
-    val card = CardStyle.of(store, palette ?: emptyList())
+    val card = CardStyle.of(store, palette ?: emptyList()).copy(searchBeside = twoCards)
     // What shows around the card: Quartz's blurred copy of the wallpaper (or the wallpaper itself, unblurred), tinted
     val backdrop = cardGlass?.takeIf { it.blurred && cardBlur > 0f }
     val aroundCard = Ink.brightness(cardTintColor, cardGlass?.brightness ?: wallBrightness)
