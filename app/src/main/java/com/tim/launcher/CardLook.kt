@@ -165,6 +165,18 @@ data class CardStyle(
 
 val LocalCardStyle = staticCompositionLocalOf<CardStyle?> { null }
 
+/**
+ * The dock's page bubbles: the page you're on in the card's first color and the others in its second, as long as
+ * they stand out from each other and from the dock (otherwise the dock's own ink, and a shade of it).
+ */
+fun CardStyle.pageBubbleColors(): Pair<Color, Color> {
+    fun contrast(a: Color, b: Color) = ColorUtils.calculateContrast(a.copy(alpha = 1f).toArgb(), b.copy(alpha = 1f).toArgb())
+    val faint = androidx.compose.ui.graphics.lerp(dock, onDock, 0.35f)
+    val other = colors[1].takeIf { contrast(it, dock) >= 1.25 } ?: faint
+    val selected = colors[0].takeIf { contrast(it, dock) >= 1.35 && contrast(it, other) >= 1.35 } ?: onDock
+    return selected to other
+}
+
 /** The tint over the blurred wallpaper around the card. */
 fun cardTint(tint: CardTint, amount: Float): Color =
     (if (tint == CardTint.DARK) Color.Black else Color.White).copy(alpha = 0.6f * amount)
