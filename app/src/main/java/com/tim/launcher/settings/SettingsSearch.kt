@@ -64,11 +64,6 @@ object SettingsSearch {
     private val fold: (SettingsContext) -> Boolean = { it.type == DeviceType.FOLDABLE }
     private val tablet: (SettingsContext) -> Boolean = { it.type == DeviceType.TABLET }
     private val notTablet: (SettingsContext) -> Boolean = { it.type != DeviceType.TABLET }
-    /** The dock's shape, color and pattern only show while it has a background. */
-    private val dockBackground: (SettingsContext) -> Boolean = { it.store[S.dockBackground] }
-
-    private fun dock(title: String, words: String = "", shows: (SettingsContext) -> Boolean = { true }) =
-        Item(title, "Dock › Style", Route.DOCK, words, shows) { DockTab.last = DockTab.STYLE }
     private fun place(title: String, words: String = "", shows: (SettingsContext) -> Boolean = { true }) =
         Item(title, "Dock › Placement", Route.DOCK, words, shows) { DockTab.last = DockTab.PLACEMENT }
 
@@ -97,27 +92,19 @@ object SettingsSearch {
             Item("Held upright", "Home screen › Grid", Route.HOME, "portrait rotation tablet", tablet),
             Item("Folding", "Home screen", Route.HOME, "fold carry over cover inner unfolded half", fold),
             Item("App names", "Home screen › Icons", Route.HOME, "labels titles text under icons"),
-            Item("Icon size", "Home screen › Icons", Route.HOME, "bigger smaller scale"),
             Item("Rotation", "Home screen", Route.HOME, "landscape portrait turn rotate", notTablet),
-            Item("Folders", "Home screen", Route.HOME, "make a folder folder icon opens as grid size"),
+            Item("Folders", "Icons and folders", Route.ICONS, "make a folder folder icon opens as grid size"),
 
             // Dock
             place("Dock position", "bottom side left right top where"),
             place("Swap handle", "fold swap side", fold),
-            dock("Dock style", "starting points preset shape"),
-            dock("Dock shape", "roundness rounded corners pill wave tooth floating edge padding", dockBackground),
-            dock("Dock background", "show hide glass"),
-            dock("Dock app names", "labels"),
-            dock("Color and glass", "see-through transparency opacity blur gradient fill tint frosted", dockBackground),
-            dock("Dock pattern", "pattern strength size rings lines dots", dockBackground),
-            dock("Edge light", "rim glow neon outline", dockBackground),
+            place("Dock icons", "how many count app names labels"),
 
             // App drawer
             Item("Opening the drawer", "App drawer › Opening", Route.DRAWER, "swipe up button gesture"),
             Item("Drawer button", "App drawer › Opening", Route.DRAWER, "button icon end"),
-            Item("Drawer style", "App drawer › Look", Route.DRAWER, "view list grid size scroll columns"),
+            Item("Drawer view", "App drawer › Look", Route.DRAWER, "view list grid scroll columns"),
             Item("Drawer columns", "App drawer › Look", Route.DRAWER, "fit columns to the space"),
-            Item("Keep the dock showing", "App drawer › Look", Route.DRAWER, "dock drawer folded unfolded"),
             Item("Tabs", "App drawer", Route.DRAWER, "new tab groups categories work games"),
             Item("Shortcuts", "App drawer", Route.DRAWER, "add a shortcut"),
             Item("Search sources", "App drawer › Search", Route.DRAWER, "apps android settings contacts files search"),

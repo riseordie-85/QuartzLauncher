@@ -45,6 +45,8 @@ import com.tim.launcher.ui.RowDivider
 import com.tim.launcher.ui.ScreenTitle
 import com.tim.launcher.ui.SectionLabel
 import com.tim.launcher.ui.SettingRow
+import com.tim.launcher.ui.Segmented
+import com.tim.launcher.ui.Stepper
 import com.tim.launcher.ui.SliderRow
 import com.tim.launcher.ui.Toggle
 import kotlinx.coroutines.Dispatchers
@@ -155,6 +157,43 @@ fun CardIconSettings(ctx: SettingsContext) {
                 fontSize = 13.sp,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp),
             )
+        }
+
+        GlassPanel {
+            SettingRow("Make a folder", "Drag an app onto another and hold for a moment", enabled = false)
+            RowDivider()
+            SettingRow("Folder icon") {
+                Dropdown(store[S.folderIcon], FolderIcon.entries, { it.label }) { store.set(S.folderIcon, value = it) }
+            }
+            RowDivider()
+            SettingRow("Opens as") {
+                Dropdown(store[S.folderOpen], FolderOpen.entries, { it.label }) { store.set(S.folderOpen, value = it) }
+            }
+            when (store[S.folderOpen]) {
+                FolderOpen.ROW -> {
+                    RowDivider()
+                    SettingRow("Row direction") {
+                        Dropdown(store[S.folderRow], RowDirection.entries, { it.label }) { store.set(S.folderRow, value = it) }
+                    }
+                }
+                else -> {
+                    RowDivider()
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+                        Text("Show apps as", color = Q.Text, fontSize = 16.sp, modifier = Modifier.padding(bottom = 10.dp))
+                        Segmented(store[S.folderView], FolderView.entries, { it.label }) { store.set(S.folderView, value = it) }
+                    }
+                    if (store[S.folderView] == FolderView.GRID) {
+                        RowDivider()
+                        SettingRow("Grid size", "Columns in an open folder; sets how wide it is") {
+                            Stepper(store[S.folderCols], 2..6) { store.set(S.folderCols, value = it) }
+                        }
+                    }
+                }
+            }
+            if (ctx.type == DeviceType.FOLDABLE) {
+                RowDivider()
+                SettingRow("Unfolded", "Folders open within the half of the screen they're on", enabled = false)
+            }
         }
 
         SectionLabel("Icon sizes")

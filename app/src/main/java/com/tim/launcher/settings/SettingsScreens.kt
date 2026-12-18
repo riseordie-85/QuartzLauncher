@@ -219,7 +219,7 @@ fun MainSettings(ctx: SettingsContext) {
         GlassPanel {
             NavRow("Home screen", "Grid, pages, labels", Icons.Rounded.GridView) { ctx.go(Route.HOME) }
             RowDivider()
-            NavRow("Dock", "Position, style, icons", Icons.Rounded.Dock) { ctx.go(Route.DOCK) }
+            NavRow("Dock", "Where it sits, how many icons", Icons.Rounded.Dock) { ctx.go(Route.DOCK) }
             RowDivider()
             NavRow("App drawer", "Opening, view, sorting", Icons.Rounded.Apps) { ctx.go(Route.DRAWER) }
         }
@@ -329,12 +329,13 @@ fun HomeSettings(ctx: SettingsContext) {
             SettingRow("App names", link = ctx.link(S.labelsHome)) {
                 Toggle(store[S.labelsHome, scope]) { store.set(S.labelsHome, scope, it) }
             }
-            RowDivider()
-            val size = store[S.iconSize, scope]
-            SliderRow("Icon size", size, 0.7f..1.5f, "${(size * 100).roundToInt()}%", link = ctx.link(S.iconSize)) {
-                store.set(S.iconSize, scope, (it * 20).roundToInt() / 20f)
-            }
         }
+        Text(
+            "Icon looks, sizes and folders are in Icons and folders.",
+            color = Q.TextFaint,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
+        )
 
         if (ctx.type != DeviceType.TABLET) {
             SectionLabel("Rotation")
@@ -347,43 +348,6 @@ fun HomeSettings(ctx: SettingsContext) {
             }
         }
 
-        SectionLabel("Folders")
-        GlassPanel {
-            SettingRow("Make a folder", "Drag an app onto another and hold for a moment", enabled = false)
-            RowDivider()
-            SettingRow("Folder icon") {
-                Dropdown(store[S.folderIcon], FolderIcon.entries, { it.label }) { store.set(S.folderIcon, value = it) }
-            }
-            RowDivider()
-            SettingRow("Opens as") {
-                Dropdown(store[S.folderOpen], FolderOpen.entries, { it.label }) { store.set(S.folderOpen, value = it) }
-            }
-            when (store[S.folderOpen]) {
-                FolderOpen.ROW -> {
-                    RowDivider()
-                    SettingRow("Row direction") {
-                        Dropdown(store[S.folderRow], RowDirection.entries, { it.label }) { store.set(S.folderRow, value = it) }
-                    }
-                }
-                else -> {
-                    RowDivider()
-                    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        Text("Show apps as", color = Q.Text, fontSize = 16.sp, modifier = Modifier.padding(bottom = 10.dp))
-                        Segmented(store[S.folderView], FolderView.entries, { it.label }) { store.set(S.folderView, value = it) }
-                    }
-                    if (store[S.folderView] == FolderView.GRID) {
-                        RowDivider()
-                        SettingRow("Grid size", "Columns in an open folder; sets how wide it is") {
-                            Stepper(store[S.folderCols], 2..6) { store.set(S.folderCols, value = it) }
-                        }
-                    }
-                }
-            }
-            if (ctx.type == DeviceType.FOLDABLE) {
-                RowDivider()
-                SettingRow("Unfolded", "Folders open within the half of the screen they're on", enabled = false)
-            }
-        }
     }
 }
 
@@ -394,55 +358,27 @@ fun DockSettings(ctx: SettingsContext) {
     val store = ctx.store
     val scope = ctx.editing
     val position = store[S.dockPosition, scope]
-    var tab by remember { mutableStateOf(DockTab.last) }
     ScreenScaffold(
         ctx,
         pinned = {
-            ScreenTitle("Dock")
-            Tabs(tab, DockTab.entries, { it.label }, Modifier.padding(top = 14.dp)) {
-                tab = it
-                DockTab.last = it
-            }
-            // The preview stays in view while you scroll through the settings below it
-            if (tab == DockTab.PLACEMENT) {
-                ScreenPicker(ctx)
-            } else {
-                DockSample(store, Modifier.padding(top = 14.dp))
-            }
+            ScreenTitle("Dock", "Where it sits and how many icons it holds. Its color and border are in Home card.")
+            ScreenPicker(ctx)
             Spacer(Modifier.height(4.dp))
         },
     ) {
-        if (tab == DockTab.STYLE) {
-            DockStyleSettings(ctx)
-            return@ScreenScaffold
-        }
         SectionLabel("Placement")
         GlassPanel {
             SettingRow("Position", link = ctx.link(S.dockPosition)) {
-                Dropdown(position, DockPosition.entries, { it.label }) { store.set(S.dockPosition, scope, it) }
+                // (The card has no top dock: the top bar is there)
+                Dropdown(position.let { if (it == DockPosition.TOP) DockPosition.BOTTOM else it }, DockPosition.entries - DockPosition.TOP, { it.label }) {
+                    store.set(S.dockPosition, scope, it)
+                }
             }
             if (position != DockPosition.NONE) {
-                RowDivider()
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-                    Text("Length", color = Q.Text, fontSize = 16.sp, modifier = Modifier.padding(bottom = 10.dp))
-                    Segmented(store[S.dockLength, scope], DockLength.entries, { if (it == DockLength.FULL) "Full" else "Fit to icons" }) {
-                        store.set(S.dockLength, scope, it)
-                    }
-                }
                 val vertical = position == DockPosition.LEFT || position == DockPosition.RIGHT
-                if (store[S.dockLength, scope] == DockLength.FULL) {
-                    RowDivider()
-                    SettingRow("Icons sit at the", link = ctx.link(S.dockIconAlign)) {
-                        Dropdown(store[S.dockIconAlign, scope], DockAlign.entries, {
-                            when (it) {
-                                DockAlign.START -> if (vertical) "Top" else "Left"
-                                DockAlign.CENTER -> if (vertical) "Middle" else "Center"
-                                DockAlign.END -> if (vertical) "Bottom" else "Right"
-                            }
-                        }) { store.set(S.dockIconAlign, scope, it) }
-                    }
-                }
-                if (vertical && store[S.dockLength, scope] == DockLength.FIT) {
+                RowDivider()
+                SettingRow("App names") { Toggle(store[S.labelsDock]) { store.set(S.labelsDock, value = it) } }
+                if (vertical) {
                     RowDivider()
                     SettingRow("Sits at the", "Bottom keeps it near your thumb", link = ctx.link(S.dockAlign)) {
                         Dropdown(store[S.dockAlign, scope], DockAlign.entries, {
@@ -727,16 +663,6 @@ fun DrawerSettings(ctx: SettingsContext) {
 
         SectionLabel("Look")
         GlassPanel {
-            SettingRow("Style", link = ctx.link(S.drawerStyle)) {
-                Dropdown(store[S.drawerStyle, scope], DrawerStyle.entries, { it.label }) { store.set(S.drawerStyle, scope, it) }
-            }
-            if (store[S.drawerStyle, scope] != DrawerStyle.FULL) {
-                val size = store[S.drawerSize, scope]
-                SliderRow("Size", size, 0.4f..1f, "${(size * 100).roundToInt()}%", link = ctx.link(S.drawerSize)) {
-                    store.set(S.drawerSize, scope, it)
-                }
-            }
-            RowDivider()
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                 Text("Show apps as", color = Q.Text, fontSize = 16.sp, modifier = Modifier.padding(bottom = 10.dp))
                 Segmented(store[S.drawerView], DrawerView.entries, { it.label }) { store.set(S.drawerView, value = it) }
@@ -760,33 +686,6 @@ fun DrawerSettings(ctx: SettingsContext) {
                 RowDivider()
                 SettingRow("App names") { Toggle(store[S.labelsDrawer]) { store.set(S.labelsDrawer, value = it) } }
             }
-            RowDivider()
-            // The drawer opens above the dock, so your dock apps stay one tap away. Folded and unfolded can differ.
-            if (ctx.type == DeviceType.FOLDABLE) {
-                SettingRow("Keep the dock showing when folded", "The drawer opens above it on the cover screen") {
-                    Toggle(!store[S.drawerHideDock, Scope.COVER]) { store.setAt(S.drawerHideDock, Scope.COVER, !it) }
-                }
-                RowDivider()
-                SettingRow("Keep the dock showing when unfolded", "The drawer opens above it on the big screen") {
-                    Toggle(!store[S.drawerHideDock, Scope.INNER]) { store.setAt(S.drawerHideDock, Scope.INNER, !it) }
-                }
-            } else {
-                SettingRow("Keep the dock showing", "The drawer opens above it, so your dock apps stay one tap away") {
-                    Toggle(!store[S.drawerHideDock, ctx.type.primary]) { store.setAt(S.drawerHideDock, ctx.type.primary, !it) }
-                }
-            }
-            RowDivider()
-            val anyDock = if (ctx.type == DeviceType.FOLDABLE) {
-                !store[S.drawerHideDock, Scope.COVER] || !store[S.drawerHideDock, Scope.INNER]
-            } else {
-                !store[S.drawerHideDock, ctx.type.primary]
-            }
-            SettingRow(
-                "Drawer goes behind the dock",
-                if (anyDock) "The drawer runs to the edge of the screen and your apps scroll under the dock"
-                else "For when the dock stays showing",
-                enabled = anyDock,
-            ) { Toggle(store[S.drawerBehindDock], enabled = anyDock) { store.set(S.drawerBehindDock, value = it) } }
         }
 
         SectionLabel("Order")
