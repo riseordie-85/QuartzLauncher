@@ -316,6 +316,9 @@ object S {
     val cardSecondary = Setting("card.secondary", 0xFF845EC2.toInt(), IntCodec)
     /** Always shown; this is what it shows. (Off is kept only to read older settings, and shows search.) */
     val topBar = Setting("card.topBar", TopBar.SEARCH, EnumCodec(TopBar.entries.toTypedArray()))
+    /** The drawer card open beside the home card: the unfolded screen (on unless turned off) and tablets (off unless on). */
+    val cardSplitUnfolded = Setting("card.splitUnfolded", true, BoolCodec)
+    val cardSplitTablet = Setting("card.splitTablet", false, BoolCodec)
 
     // App drawer
     val drawerOpen = Setting("drawer.open", DrawerOpen.SWIPE, EnumCodec(DrawerOpen.entries.toTypedArray()))

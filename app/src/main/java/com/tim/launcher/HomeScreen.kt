@@ -427,6 +427,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     var drawerOpen by remember { mutableStateOf(false) }
     // Opened by the Search gesture: the drawer starts with the keyboard up
     var drawerSearch by remember { mutableStateOf(false) }
+    // With the drawer card open beside the home card, "open the drawer" means start typing in it
+    var searchRequest by remember { mutableStateOf(0) }
     // Where the dock is on screen, so an open drawer can leave it visible
     var dockRect by remember { mutableStateOf(Rect.Zero) }
     // And where the card's top bar is, which the drawer card shrinks into as it closes
@@ -443,7 +445,14 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     // ---- Settings → home ----
     // Which layout shows: the unfolded screen has its own when the cover screen doesn't carry over
     val carryOver = store[S.carryOver]
-    val board = if (screen.posture == Posture.UNFOLDED && !carryOver) Board.INNER else Board.MAIN
+    // The drawer card beside the home card: unfolded (unless turned off) or a tablet set to, held sideways. The home
+    // card is then the cover screen's home screen, on the side you chose for it.
+    val twoCards = screen.widthDp > screen.heightDp && when (screen.posture) {
+        Posture.UNFOLDED -> store[S.cardSplitUnfolded]
+        Posture.TABLET -> store[S.cardSplitTablet]
+        else -> false
+    }
+    val board = if (screen.posture == Posture.UNFOLDED && !carryOver && !twoCards) Board.INNER else Board.MAIN
     val innerPagesSetting = store[S.innerPages]
     // Switched before anything below reads the layout, so the first frame already shows the right one
     remember(board) {
@@ -533,13 +542,12 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     fun run(action: GestureAction) {
         when (action) {
             GestureAction.NONE -> Unit
-            GestureAction.APP_DRAWER -> {
-                drawerSearch = false
-                drawerOpen = true
-            }
-            GestureAction.SEARCH -> {
-                drawerSearch = true
-                drawerOpen = true
+            GestureAction.APP_DRAWER, GestureAction.SEARCH -> when {
+                twoCards -> searchRequest++
+                else -> {
+                    drawerSearch = action == GestureAction.SEARCH
+                    drawerOpen = true
+                }
             }
             GestureAction.NOTIFICATIONS -> expandNotifications(activity)
             GestureAction.SETTINGS -> SettingsActivity.open(activity)
@@ -618,14 +626,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         onHome = homeLabels,
         button = if (store[S.drawerOpen] == DrawerOpen.SWIPE) null else store[S.drawerButtonEnd],
         buttonIcon = store[S.drawerButtonIcon],
-        openDrawer = {
-            drawerSearch = false
-            drawerOpen = true
-        },
-        openSearch = {
-            drawerSearch = true
-            drawerOpen = true
-        },
+        openDrawer = { run(GestureAction.APP_DRAWER) },
+        openSearch = { run(GestureAction.SEARCH) },
         onDockBounds = { dockRect = it },
         onTopBarBounds = { topBarRect = it },
         carryOver = carryOver,
@@ -678,6 +680,42 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     val drawerCols = store[S.drawerCols, scope].let {
         if (scope == Scope.INNER && store.isLinked(S.drawerCols, Scope.INNER)) it * 2 else it
     }
+
+    /** The drawer's settings for this screen (the overlay adds where the dock is; the drawer beside the card doesn't). */
+    fun drawerLookFor(paneLook: Boolean = false): DrawerLook = DrawerLook(
+        style = store[S.drawerStyle, scope],
+        size = store[S.drawerSize, scope],
+        view = store[S.drawerView],
+        scroll = store[S.drawerScroll],
+        // (Beside the home card the drawer has half the screen: its columns fit that)
+        cols = if (store[S.drawerColsAuto] || paneLook) 0 else drawerCols.coerceAtLeast(1),
+        labels = store[S.labelsDrawer],
+        iconScale = store[S.drawerIconSize],
+        sort = store[S.drawerSort],
+        dividers = store[S.drawerDividers],
+        tabs = store[S.drawerTabMode],
+        searchSettings = store[S.searchSettings],
+        searchContacts = store[S.searchContacts],
+        letters = store[S.drawerLetters],
+        remember = store[S.drawerRemember],
+    )
+
+    // Each card's side of the screen when they're side by side: split at the hinge (a tablet down the middle)
+    val split = with(LocalDensity.current) { ((screen.hingeCenterPx ?: (screen.widthPx / 2)).toFloat()).toDp() }
+    val fullWidth = screen.widthDp.dp
+    val homeLeft = store[S.coverSide] == CoverSide.LEFT
+    val homeRegion = when {
+        !twoCards -> PaddingValues(0.dp)
+        homeLeft -> PaddingValues(end = (fullWidth - split).coerceAtLeast(0.dp))
+        else -> PaddingValues(start = split)
+    }
+    val drawerRegion = when {
+        !twoCards -> PaddingValues(0.dp)
+        homeLeft -> PaddingValues(start = split)
+        else -> PaddingValues(end = (fullWidth - split).coerceAtLeast(0.dp))
+    }
+    // Side by side there's no drawer to open over the home card
+    LaunchedEffect(twoCards) { if (twoCards) drawerOpen = false }
 
     var hintSeen by remember { mutableStateOf(prefs.getBoolean(Prefs.HINT_SEEN, false)) }
 
@@ -893,7 +931,20 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                     if (cardLook) alpha = if (closing) 1f else 1f - phase(if (drag.active) 0f else swap.value, 0.4f, 0.05f)
                 },
             ) {
-                HomeLayout(screen, vm, drag, showHint = false)
+                CompositionLocalProvider(LocalCardRegion provides homeRegion) {
+                    HomeLayout(screen, vm, drag, showHint = false, split = twoCards)
+                }
+            }
+        }
+
+        // Beside the home card: the drawer card, always open
+        if (twoCards && cardLook) {
+            CompositionLocalProvider(
+                LocalCardRegion provides drawerRegion,
+                LocalDrawerProgress provides { 1f },
+                LocalDrawerClosing provides { false },
+            ) {
+                AppDrawer(vm, drag, drawerLookFor(paneLook = true), startWithSearch = false, onClose = { }, pane = true, searchRequest = searchRequest)
             }
         }
 
@@ -926,22 +977,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                     else -> WindowInsetsSides.Vertical + WindowInsetsSides.Left
                 }
             }
-            val drawerLook = DrawerLook(
-                style = store[S.drawerStyle, scope],
-                size = store[S.drawerSize, scope],
-                view = store[S.drawerView],
-                scroll = store[S.drawerScroll],
-                cols = if (store[S.drawerColsAuto]) 0 else drawerCols.coerceAtLeast(1),
-                labels = store[S.labelsDrawer],
-                iconScale = store[S.drawerIconSize],
-                sort = store[S.drawerSort],
-                dividers = store[S.drawerDividers],
-                tabs = store[S.drawerTabMode],
-                searchSettings = store[S.searchSettings],
-                searchContacts = store[S.searchContacts],
+            val drawerLook = drawerLookFor().copy(
                 railOnRight = position == DockPosition.LEFT,
-                letters = store[S.drawerLetters],
-                remember = store[S.drawerRemember],
                 edges = edges,
                 underDock = if (behindDock) dockRect else null,
                 dockEdge = position,
@@ -950,7 +987,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                 AppDrawer(vm, drag, drawerLook, startWithSearch = drawerSearch, onClose = { drawerOpen = false })
             }
         }
-        if (cardLook) {
+        if (cardLook && !twoCards) {
             // There from the moment it starts opening until it has finished closing
             val shown by remember { derivedStateOf { drawerOpen || swap.value > 0f } }
             if (shown) {
@@ -963,7 +1000,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                     LocalCardTopBarRect provides topBarRect,
                 ) { drawerContent() }
             }
-        } else {
+        } else if (!cardLook) {
             AnimatedVisibility(
                 visibleState = drawerVis,
                 enter = slideInVertically { it / 3 } + fadeIn(),

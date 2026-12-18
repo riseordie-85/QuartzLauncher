@@ -93,9 +93,10 @@ private const val SIDE_PAD_DP = 12
 private val REFLOW_CELL = 92.dp
 
 @Composable
-fun HomeLayout(screen: ScreenState, vm: HomeViewModel, drag: DragController, showHint: Boolean) {
+fun HomeLayout(screen: ScreenState, vm: HomeViewModel, drag: DragController, showHint: Boolean, split: Boolean = false) {
     val look = LocalHomeLook.current
-    val unfolded = screen.posture == Posture.UNFOLDED
+    // Beside the drawer card, the home card is the cover screen's home screen: same pages, grid and dock
+    val unfolded = screen.posture == Posture.UNFOLDED && !split
     val tall = screen.heightDp > screen.widthDp
     // The unfolded screen's own layout (the cover doesn't carry over): its own pages, apps, dock and widgets
     val own = unfolded && vm.board == Board.INNER
@@ -242,6 +243,8 @@ private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, d
         Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.systemBars)
+            // (its own side of the screen when the drawer card is beside it)
+            .padding(LocalCardRegion.current)
             .padding(horizontal = 10.dp)
             .padding(top = 6.dp, bottom = 8.dp),
     ) {

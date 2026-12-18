@@ -175,9 +175,19 @@ private fun Dp.fit(min: Dp, max: Dp): Dp = coerceIn(minOf(min, max), max)
  * app and drag it out to put it on the home screen or dock.
  */
 @Composable
-fun AppDrawer(vm: HomeViewModel, drag: DragController, look: DrawerLook, startWithSearch: Boolean, onClose: () -> Unit) {
+fun AppDrawer(
+    vm: HomeViewModel,
+    drag: DragController,
+    look: DrawerLook,
+    startWithSearch: Boolean,
+    onClose: () -> Unit,
+    /** Always open beside the home card (unfolded): it never hides or closes. */
+    pane: Boolean = false,
+    /** Goes up each time the drawer should start typing (the search gesture, the top bar's search). */
+    searchRequest: Int = 0,
+) {
     LocalCardStyle.current?.let { card ->
-        CardDrawer(card, vm, drag, look, startWithSearch, onClose)
+        CardDrawer(card, vm, drag, look, startWithSearch, onClose, pane, searchRequest)
         return
     }
     val home = LocalHomeLook.current
@@ -305,7 +315,16 @@ private val LocalDrawerCard = staticCompositionLocalOf<CardStyle?> { null }
  * right.
  */
 @Composable
-private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController, look: DrawerLook, startWithSearch: Boolean, onClose: () -> Unit) {
+private fun CardDrawer(
+    card: CardStyle,
+    vm: HomeViewModel,
+    drag: DragController,
+    look: DrawerLook,
+    startWithSearch: Boolean,
+    onClose: () -> Unit,
+    pane: Boolean,
+    searchRequest: Int,
+) {
     val ink = Color.White
     // Once an app is picked up, the drawer stays invisible until it closes (no flash on drop)
     var carried by remember { mutableStateOf(false) }
@@ -325,7 +344,10 @@ private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController,
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = if (carried || drag.fromDrawer) 0f else 1f }
+                // Beside the home card, it keeps to its own side (and everything below stays inside it)
+                .padding(LocalCardRegion.current)
+                // Carrying an app out hides the drawer until it closes; beside the home card it stays
+                .graphicsLayer { alpha = if (!pane && (carried || drag.fromDrawer)) 0f else 1f }
                 // A tap around the card closes it; nothing around it reaches the home screen underneath
                 .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }, onLongPress = { }, onDoubleTap = { }) }
                 .windowInsetsPadding(WindowInsets.systemBars)
@@ -369,7 +391,10 @@ private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController,
                     // Taps inside don't close it, and long-presses don't reach the home screen underneath
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
-                DrawerBody(vm, drag, look.copy(railOnRight = false), ink, full = false, startWithSearch, onPickUp = { carried = true }, onClose = onClose)
+                DrawerBody(
+                    vm, drag, look.copy(railOnRight = false), ink, full = false, startWithSearch,
+                    onPickUp = { if (!pane) carried = true }, onClose = onClose, searchRequest = searchRequest,
+                )
             }
         }
     }
@@ -377,10 +402,24 @@ private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController,
 
 /** The drawer card's search: a bar in the dock's color. Drag it down to close the drawer. */
 @Composable
-private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: String, modifier: Modifier, onClose: () -> Unit, onChange: (String) -> Unit) {
+private fun CardSearchBar(
+    query: String,
+    card: CardStyle,
+    focus: Boolean,
+    searchRequest: Int,
+    hint: String,
+    modifier: Modifier,
+    onClose: () -> Unit,
+    onChange: (String) -> Unit,
+) {
     val requester = remember { FocusRequester() }
-    LaunchedEffect(focus) { if (focus) runCatching { requester.requestFocus() } }
     val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(focus, searchRequest) {
+        if (focus || searchRequest > 0) {
+            runCatching { requester.requestFocus() }
+            if (searchRequest > 0) keyboard?.show()
+        }
+    }
     val progress0 = LocalDrawerProgress.current
     val closing0 = LocalDrawerClosing.current
     // Closing, the words turn white like the top bar's as the bar turns black (only then is this read each frame)
@@ -517,6 +556,7 @@ private fun DrawerBody(
     startWithSearch: Boolean,
     onPickUp: () -> Unit,
     onClose: () -> Unit,
+    searchRequest: Int = 0,
 ) {
     val context = LocalContext.current
     // Read straight away (not after the first frame), so a remembered tab is there when the drawer opens
@@ -551,25 +591,30 @@ private fun DrawerBody(
     // The card: search across the top, then the rail (tabs and shortcuts) beside the apps
     if (card != null) {
         val progress = LocalDrawerProgress.current
+        // Opening an app also clears the search (the drawer beside the home card stays open)
+        val close: () -> Unit = {
+            query = ""
+            onClose()
+        }
         val closing = LocalDrawerClosing.current
         Column(Modifier.fillMaxSize()) {
             // The search says which tab you're in (the rail only shows icons)
             val hint = if (tab.id == "all") "Search" else "Search ${tab.name}"
-            CardSearchBar(query, card, startWithSearch, hint, Modifier.padding(12.dp), onClose) { query = it }
+            CardSearchBar(query, card, startWithSearch, searchRequest, hint, Modifier.padding(12.dp), onClose) { query = it }
             // The same gap at the bottom as around the search bar
             Row(Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp)) {
                 if (look.tabs != TabMode.NONE || shortcuts.isNotEmpty()) {
                     TabRail(
                         if (look.tabs == TabMode.NONE) emptyList() else tabs,
-                        tab.id, false, ink, look.tabs == TabMode.CUSTOM, shortcuts, openShortcut, onClose, pick,
+                        tab.id, false, ink, look.tabs == TabMode.CUSTOM, shortcuts, { close(); vm.launch(it, null) }, close, pick,
                     )
                 }
                 // The apps rise in once the tabs are on their way (the letters, inside, have their own ripple)
                 Box(Modifier.weight(1f).fillMaxHeight().opening(progress, true, 0.38f, 0.45f, fromY = 28.dp, closing = closing)) {
                     if (query.isNotBlank()) {
-                        SearchResults(vm, drag, look, ink, query, onPickUp, onClose)
+                        SearchResults(vm, drag, look, ink, query, onPickUp, close)
                     } else {
-                        key(tab.id, look.view, look.scroll, look.sort, look.dividers) { AppsView(vm, drag, look, ink, tab, onPickUp, onClose) }
+                        key(tab.id, look.view, look.scroll, look.sort, look.dividers) { AppsView(vm, drag, look, ink, tab, onPickUp, close) }
                     }
                 }
             }

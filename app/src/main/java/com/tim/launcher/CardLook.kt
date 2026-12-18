@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,6 +88,12 @@ val LocalDrawerClosing = staticCompositionLocalOf<() -> Boolean> { { false } }
 
 /** Where the home card's top bar is on screen (the drawer card shrinks into it as it closes). */
 val LocalCardTopBarRect = staticCompositionLocalOf { Rect.Zero }
+
+/**
+ * Room kept free on each side of a card, so it takes only its part of the screen: the home card on one side and the
+ * drawer card on the other (unfolded, or a tablet set to show both). None when a card has the screen to itself.
+ */
+val LocalCardRegion = staticCompositionLocalOf { PaddingValues(0.dp) }
 
 /** Where the home card's dock is on screen (the search bar grows out of it). */
 val LocalCardDockRect = staticCompositionLocalOf { Rect.Zero }

@@ -162,6 +162,25 @@ fun CardSettings(ctx: SettingsContext) {
             if (!auto) ColorEditor("Secondary color", store[S.cardSecondary], open == "secondary", { toggle("secondary") }) { store.set(S.cardSecondary, value = it) }
         }
 
+        // Unfolded, or a tablet: the drawer card beside the home card
+        if (ctx.type == DeviceType.FOLDABLE || ctx.type == DeviceType.TABLET) {
+            val foldable = ctx.type == DeviceType.FOLDABLE
+            val key = if (foldable) S.cardSplitUnfolded else S.cardSplitTablet
+            SectionLabel("Side by side")
+            GlassPanel {
+                SettingRow(
+                    "Drawer beside the home card",
+                    if (foldable) "Unfolded, your apps stay open on one side and your home screen is on the other" else "Held sideways, your apps stay open on one side and your home screen is on the other",
+                ) { Toggle(store[key]) { store.set(key, value = it) } }
+                if (store[key]) {
+                    RowDivider()
+                    LabeledSegmented("Home card on the", store[S.coverSide], CoverSide.entries, { if (it == CoverSide.LEFT) "Left" else "Right" }) {
+                        store.set(S.coverSide, value = it)
+                    }
+                }
+            }
+        }
+
         SectionLabel("Top bar")
         GlassPanel {
             SettingRow("Shows", "Across the top of the card, on every page") {

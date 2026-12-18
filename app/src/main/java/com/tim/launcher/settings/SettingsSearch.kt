@@ -88,6 +88,7 @@ object SettingsSearch {
             Item("Dock color and border", "Home card › Dock", Route.CARD, "dock color outline border"),
             Item("Secondary color", "Home card", Route.CARD, "minimal icons selected tab"),
             Item("Top bar", "Home card", Route.CARD, "search weather bar header"),
+            Item("Drawer beside the home card", "Home card › Side by side", Route.CARD, "split unfolded tablet two cards side", { it.type == DeviceType.FOLDABLE || it.type == DeviceType.TABLET }),
 
             // Home screen
             Item("Columns", "Home screen › Grid", Route.HOME, "grid size layout width"),
