@@ -72,7 +72,7 @@ val CARD_RADIUS = 28.dp
 
 /** How long opening and closing the drawer card take, from first move to the last letter settling. */
 const val DRAWER_OPEN_MS = 640
-const val DRAWER_CLOSE_MS = 440
+const val DRAWER_CLOSE_MS = 340
 
 /**
  * How far the drawer card has opened, 0 (shut) to 1 (open), read while drawing so nothing recomposes as it moves.

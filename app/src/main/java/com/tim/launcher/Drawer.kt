@@ -269,10 +269,19 @@ private fun Modifier.opening(
     fromX: Dp = 0.dp,
     fromY: Dp = 0.dp,
     closing: () -> Boolean = { false },
+    /** Closing, stays where it is and only fades at the very end (the search bar's words, into the top bar's). */
+    stays: Boolean = false,
 ): Modifier =
     if (!on) this else graphicsLayer {
         // Closing, everything leaves together first, then the card shrinks into the top bar
-        val e = if (closing()) phase(progress(), CLOSE_CONTENT_START, 1f - CLOSE_CONTENT_START) else phase(progress(), start, length)
+        val e = when {
+            closing() && stays -> {
+                alpha = phase(progress(), 0f, CLOSE_MELT)
+                return@graphicsLayer
+            }
+            closing() -> phase(progress(), CLOSE_CONTENT_START, 1f - CLOSE_CONTENT_START)
+            else -> phase(progress(), start, length)
+        }
         alpha = e
         translationX = fromX.toPx() * (1f - e)
         translationY = fromY.toPx() * (1f - e)
@@ -280,6 +289,9 @@ private fun Modifier.opening(
 
 /** Closing: the drawer's contents fade out from here to the end (1 → this); the card then shrinks below it. */
 private const val CLOSE_CONTENT_START = 0.72f
+
+/** Closing: the last stretch (this → 0), where the black bar and its words melt into the home card's top bar. */
+private const val CLOSE_MELT = 0.25f
 
 /** The drawer card's color: black, like the top bar, so apps read well on any wallpaper. */
 private val CardDrawerColor = Color(0xFF0B0B0F)
@@ -348,7 +360,7 @@ private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController,
                             val e = phase(p, 0f, CLOSE_CONTENT_START)
                             val r = androidx.compose.ui.geometry.lerp(bar, Rect(Offset.Zero, size), e)
                             val radius = 18.dp.toPx() + (CARD_RADIUS.toPx() - 18.dp.toPx()) * e
-                            drawRoundRect(CardDrawerColor.copy(alpha = phase(p, 0f, 0.12f)), r.topLeft, r.size, CornerRadius(radius))
+                            drawRoundRect(CardDrawerColor.copy(alpha = phase(p, 0f, CLOSE_MELT)), r.topLeft, r.size, CornerRadius(radius))
                         } else {
                             // Opening: turns black over the home card
                             drawRect(CardDrawerColor.copy(alpha = phase(p, 0f, 0.45f)))
@@ -369,7 +381,14 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
     val requester = remember { FocusRequester() }
     LaunchedEffect(focus) { if (focus) runCatching { requester.requestFocus() } }
     val keyboard = LocalSoftwareKeyboardController.current
-    val ink = card.onDock
+    val progress0 = LocalDrawerProgress.current
+    val closing0 = LocalDrawerClosing.current
+    // Closing, the words turn white like the top bar's as the bar turns black (only then is this read each frame)
+    val ink = if (closing0()) {
+        androidx.compose.ui.graphics.lerp(card.onDock, Color.White, 1f - phase(progress0(), CLOSE_CONTENT_START, 1f - CLOSE_CONTENT_START))
+    } else {
+        card.onDock
+    }
     val font = labelFont()
     val style = TextStyle(color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = font)
     val progress = LocalDrawerProgress.current
@@ -386,8 +405,11 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
             .drawBehind {
                 val p = progress()
                 if (closing()) {
-                    // Closing: the bar fades with everything else, before the card shrinks
-                    drawRoundRect(card.dock.copy(alpha = phase(p, CLOSE_CONTENT_START, 1f - CLOSE_CONTENT_START)), cornerRadius = CornerRadius(18.dp.toPx()))
+                    // Closing: the bar stays where it is (right where the top bar is) and turns black like it, then
+                    // melts into it at the end
+                    val toBlack = 1f - phase(p, CLOSE_CONTENT_START, 1f - CLOSE_CONTENT_START)
+                    val color = androidx.compose.ui.graphics.lerp(card.dock, CardDrawerColor, toBlack)
+                    drawRoundRect(color.copy(alpha = phase(p, 0f, CLOSE_MELT)), cornerRadius = CornerRadius(18.dp.toPx()))
                     return@drawBehind
                 }
                 val e = phase(p, 0f, 0.6f)
@@ -431,8 +453,10 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
             .padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f).opening(progress, true, 0.5f, 0.3f, fromX = (-12).dp, closing = closing), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) Text(hint, style = style.copy(color = ink.copy(alpha = 0.7f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.weight(1f).opening(progress, true, 0.5f, 0.3f, fromX = (-12).dp, closing = closing, stays = true), contentAlignment = Alignment.CenterStart) {
+            // (The hint is a little dim, except as it turns into the top bar's words)
+            val hintAlpha = if (closing0()) 0.7f + 0.3f * (1f - phase(progress0(), CLOSE_CONTENT_START, 1f - CLOSE_CONTENT_START)) else 0.7f
+            if (query.isEmpty()) Text(hint, style = style.copy(color = ink.copy(alpha = hintAlpha)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value = query,
                 onValueChange = onChange,
@@ -449,7 +473,7 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
             contentDescription = if (query.isEmpty()) "Search" else "Clear",
             tint = ink,
             modifier = Modifier
-                .opening(progress, true, 0.5f, 0.3f, closing = closing)
+                .opening(progress, true, 0.5f, 0.3f, closing = closing, stays = true)
                 .size(48.dp)
                 .clip(CircleShape)
                 .clickable {
