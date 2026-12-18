@@ -61,6 +61,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.tim.launcher.ui.fadeUp
+import com.tim.launcher.ui.LocalStagger
+import com.tim.launcher.ui.Stagger
+import com.tim.launcher.cardFill
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -115,11 +131,36 @@ class WeatherActivity : ComponentActivity() {
             window.setBackgroundBlurRadius((48 * resources.displayMetrics.density).toInt())
         }
         val start = intent.getStringExtra(EXTRA_PLACE) ?: Weather.ME
+        // The home card's look: the weather sits on a card in its colors, over the blurred home screen
+        val store = SettingsStore.get(this)
+        val card = com.tim.launcher.CardStyle.of(store, com.tim.launcher.WallPalette.saved(this) ?: emptyList())
+        Q.useAccent(card.secondary)
         setContent {
             QuartzTheme {
                 BackHandler { finish() }
+                val rise = remember { Animatable(0f) }
+                LaunchedEffect(Unit) { rise.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+                val shape = RoundedCornerShape(com.tim.launcher.CARD_RADIUS)
                 Box(Modifier.fillMaxSize().background(Q.Scrim)) {
-                    WeatherPage(start) { finish() }
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.systemBars)
+                            .padding(horizontal = 10.dp)
+                            .padding(top = 6.dp, bottom = 8.dp)
+                            .graphicsLayer {
+                                val p = rise.value
+                                alpha = p
+                                translationY = (1f - p) * 40.dp.toPx()
+                                scaleX = 0.96f + 0.04f * p
+                                scaleY = 0.96f + 0.04f * p
+                            }
+                            .then(if (card.shadow) Modifier.shadow(24.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
+                            .clip(shape)
+                            .cardFill(card),
+                    ) {
+                        WeatherPage(start, card.onCard) { finish() }
+                    }
                 }
             }
         }
@@ -139,8 +180,12 @@ class WeatherActivity : ComponentActivity() {
 
 private val Card = RoundedCornerShape(22.dp)
 
+/** The panels on the weather card: darker than the card, so white text reads whatever its colors. */
+private val Panel = Color(0x66000000)
+private val PanelStrong = Color(0xB3000000)
+
 @Composable
-private fun WeatherPage(startKey: String, onClose: () -> Unit) {
+private fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
     val context = LocalContext.current
     val store = remember { SettingsStore.get(context) }
     remember { Weather.loadCache(context); true }
@@ -148,14 +193,25 @@ private fun WeatherPage(startKey: String, onClose: () -> Unit) {
     val unit = store[S.weatherUnits]
     val h24 = store[S.clock24h]
     val accent = Color(store[S.widgetAccent]).let { if (it.alpha < 0.5f) Q.Accent else it.copy(alpha = 1f) }
-    val report = Weather.reports[key]
     val busy = Weather.fetching[key] == true
     LaunchedEffect(key) { Weather.refreshPlace(context, key) }
+    var picked by remember { mutableStateOf<String?>(null) }
+    var removed by remember { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)) {
-        // Top: back, the units, refresh
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize()) {
+        // Top: a black bar like the home card's, with back, the units and refresh
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp)
+                .height(56.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.Black)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClose)
+            Text("Weather", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = com.tim.launcher.labelFont(), modifier = Modifier.padding(start = 4.dp))
             Spacer(Modifier.weight(1f))
             Row(Modifier.clip(CircleShape).background(Q.Glass)) {
                 TempUnit.entries.forEach { u ->
@@ -178,14 +234,29 @@ private fun WeatherPage(startKey: String, onClose: () -> Unit) {
         // Your places, to switch between
         PlaceChips(key) { key = it }
 
+        // Switching places, the page slides over to the new one; its panels fade up one after another
+        AnimatedContent(
+            targetState = key,
+            transitionSpec = {
+                val spec = tween<IntOffset>(340, easing = FastOutSlowInEasing)
+                (slideInHorizontally(spec) { it / 5 } + fadeIn(tween(260))) togetherWith (slideOutHorizontally(spec) { -it / 5 } + fadeOut(tween(200)))
+            },
+            label = "place",
+        ) { key ->
+        val report = Weather.reports[key]
+        val stagger = remember { Stagger() }
+        CompositionLocalProvider(LocalStagger provides stagger) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(top = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxWidth()) {
                 if (report == null) {
                     val unset = key == Weather.ME && Weather.needsSetup(context)
-                    Column(Modifier.fillMaxWidth().padding(vertical = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 24.dp).fadeUp().clip(Card).background(Panel).padding(vertical = 36.dp, horizontal = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Text(
                             when {
                                 unset -> "Where's your weather for? Choose a city, or let Quartz use this phone's location."
@@ -199,7 +270,7 @@ private fun WeatherPage(startKey: String, onClose: () -> Unit) {
                         if (!busy) {
                             Text(
                                 if (unset) "Set your location" else "Try again",
-                                color = Q.Text,
+                                color = Q.OnAccent,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
                                     .padding(top = 16.dp)
@@ -229,17 +300,22 @@ private fun WeatherPage(startKey: String, onClose: () -> Unit) {
                         "Updated ${ago(report.at)} • Open-Meteo" +
                             (if (report.alerts.isNotEmpty() || report.lat in 17.0..72.0 && report.lon < -64.0) ", NWS" else "") +
                             (if (store[S.weatherRadar]) ", RainViewer" else ""),
-                        color = Q.TextFaint,
+                        color = onCard.copy(alpha = 0.75f),
                         fontSize = 12.sp,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         textAlign = TextAlign.Center,
                     )
                 }
-                Places(key, onPick = { key = it }, onRemoved = { if (it == key) key = Weather.ME })
+                Places(key, onPick = { picked = it }, onRemoved = { removed = it })
                 Spacer(Modifier.height(24.dp))
             }
         }
+        }
+        }
     }
+    // (Asked from inside the sliding page, which holds its own copy of the place it shows)
+    picked?.let { p -> LaunchedEffect(p) { key = p; picked = null } }
+    removed?.let { r -> LaunchedEffect(r) { if (r == key) key = Weather.ME; removed = null } }
 }
 
 @Composable
@@ -256,9 +332,9 @@ private fun Section(title: String? = null, content: @Composable ColumnScope.() -
         Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp)
+            .fadeUp()
             .clip(Card)
-            .background(Q.Glass)
-            .border(1.dp, Q.Edge, Card)
+            .background(Panel)
             .padding(16.dp),
     ) {
         if (title != null) Text(title, color = Q.TextDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
@@ -282,7 +358,7 @@ private fun PlaceChips(key: String, onPick: (String) -> Unit) {
                 maxLines = 1,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (k == key) Q.GlassStrong else Q.Glass)
+                    .background(if (k == key) PanelStrong else Panel)
                     .clickable { onPick(k) }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             )
@@ -652,8 +728,7 @@ private fun Tile(title: String, icon: String, content: @Composable ColumnScope.(
             .padding(vertical = 5.dp)
             .heightIn(min = 112.dp)
             .clip(Card)
-            .background(Q.Glass)
-            .border(1.dp, Q.Edge, Card)
+            .background(Panel)
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

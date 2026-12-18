@@ -116,12 +116,11 @@ class Stagger {
 val LocalStagger = compositionLocalOf<Stagger?> { null }
 
 /**
- * A rounded glass panel: the building block of every Quartz surface. On a settings screen, panels fade up into
- * place as the screen arrives, one a moment after another (and so does one that shows up later, when a setting
- * opens it).
+ * Fades this up into place the first time it shows, a moment after the panel before it (inside a [LocalStagger]:
+ * a settings screen, the weather page). Elsewhere it's simply there.
  */
 @Composable
-fun GlassPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun Modifier.fadeUp(): Modifier {
     val stagger = LocalStagger.current
     val order = remember { stagger?.let { it.next++ } ?: -1 }
     val appear = remember { Animatable(if (order < 0) 1f else 0f) }
@@ -131,12 +130,22 @@ fun GlassPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
             appear.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
         }
     }
+    return graphicsLayer {
+        alpha = appear.value
+        translationY = (1f - appear.value) * 18.dp.toPx()
+    }
+}
+
+/**
+ * A rounded glass panel: the building block of every Quartz surface. On a settings screen, panels fade up into
+ * place as the screen arrives, one a moment after another (and so does one that shows up later, when a setting
+ * opens it).
+ */
+@Composable
+fun GlassPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
-            .graphicsLayer {
-                alpha = appear.value
-                translationY = (1f - appear.value) * 18.dp.toPx()
-            }
+            .fadeUp()
             .fillMaxWidth()
             .clip(Q.PanelShape)
             .background(Q.Glass)
