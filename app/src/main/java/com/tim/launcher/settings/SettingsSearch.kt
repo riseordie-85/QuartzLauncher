@@ -138,6 +138,7 @@ object SettingsSearch {
             Item("Icon shape", "Icons and folders › Icons", Route.ICONS, "circle squircle square teardrop hexagon"),
             Item("Icon border", "Icons and folders › Border", Route.ICONS, "outline stroke line thickness"),
             Item("Folder color", "Icons and folders › Folders", Route.ICONS, "folders match icons color"),
+            Item("Icon sizes", "Icons and folders", Route.ICONS, "home screen dock app drawer bigger smaller"),
             Item("Notification badges", "Icons and folders", Route.ICONS, "badges dot count color notification access"),
 
             // Widgets

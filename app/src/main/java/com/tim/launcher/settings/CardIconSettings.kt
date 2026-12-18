@@ -80,7 +80,7 @@ fun CardIconSettings(ctx: SettingsContext) {
                     IconLook.SHAPE -> "Every app's icon cut to one shape."
                     IconLook.STANDARD -> "Each icon as its app drew it."
                     IconLook.MINIMAL -> "Each icon in one color, on a solid plate in your shape."
-                    IconLook.PACK -> "Icons from an icon pack. Apps the pack doesn't cover keep their own."
+                    IconLook.PACK -> "Icons from an icon pack. Apps the pack doesn't cover keep their own icon, in the pack's frame if it has one."
                 },
                 color = Q.TextDim,
                 fontSize = 13.sp,
@@ -110,7 +110,13 @@ fun CardIconSettings(ctx: SettingsContext) {
                 val options = listOf("") + packs.map { it.pkg }
                 fun label(pkg: String) = if (pkg.isEmpty()) "None chosen" else packs.firstOrNull { it.pkg == pkg }?.label ?: pkg
                 SettingRow("Icon pack") {
-                    Dropdown(store[S.iconPackHome], options, { label(it) }) { store.set(S.iconPackHome, value = it) }
+                    Dropdown(store[S.iconPackHome], options, { label(it) }) {
+                        if (it != store[S.iconPackHome]) {
+                            store.set(S.iconPackHome, value = it)
+                            // Let go of the old pack and what was drawn from it
+                            IconRender.clear()
+                        }
+                    }
                 }
                 if (packs.isEmpty()) {
                     RowDivider()
