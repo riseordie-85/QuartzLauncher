@@ -45,6 +45,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.tim.launcher.ui.LocalStagger
+import com.tim.launcher.ui.Stagger
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.DisposableEffect
 import com.tim.launcher.wallpaper.WallCache
@@ -116,6 +119,8 @@ internal fun ScreenScaffold(
                 Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), content = pinned)
             }
         }
+        // The screen's panels arrive one after another
+        val stagger = remember { Stagger() }
         Column(
             Modifier
                 .fillMaxSize()
@@ -124,7 +129,9 @@ internal fun ScreenScaffold(
                 .padding(bottom = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), content = content)
+            CompositionLocalProvider(LocalStagger provides stagger) {
+                Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), content = content)
+            }
         }
     }
 }

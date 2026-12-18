@@ -34,6 +34,16 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.core.graphics.ColorUtils
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,10 +58,29 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Quartz's palette: dark glass over the wallpaper, one violet accent. */
+/**
+ * Quartz's palette: dark glass, and one accent. The accent is the card look's secondary color (toggles, sliders,
+ * buttons, what's chosen), kept light enough to show on the dark card; violet until it's known.
+ */
 object Q {
-    val Accent = Color(0xFF8C6CFF)
-    val AccentSoft = Color(0x338C6CFF)
+    private var accent by mutableStateOf(Color(0xFF8C6CFF))
+    val Accent: Color get() = accent
+    val AccentSoft: Color get() = accent.copy(alpha = 0.2f)
+
+    /** Text and thumbs on the accent. */
+    val OnAccent: Color get() = if (accent.luminance() > 0.55f) Color(0xFF15141C) else Color.White
+
+    /** Uses [color] as the accent, lightened if it wouldn't show on the dark card. */
+    fun useAccent(color: Color) {
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(color.copy(alpha = 1f).toArgb(), hsl)
+        var c = color.copy(alpha = 1f)
+        while (ColorUtils.calculateContrast(c.toArgb(), 0xFF0B0B0F.toInt()) < 3.0 && hsl[2] < 0.9f) {
+            hsl[2] = (hsl[2] + 0.06f).coerceAtMost(0.9f)
+            c = Color(ColorUtils.HSLToColor(hsl))
+        }
+        if (c != accent) accent = c
+    }
     val Text = Color(0xFFF4F2FA)
     val TextDim = Color(0xB3F4F2FA)
     val TextFaint = Color(0x80F4F2FA)
@@ -70,7 +99,7 @@ fun QuartzTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Q.Accent,
-            onPrimary = Color.White,
+            onPrimary = Q.OnAccent,
             surface = Color(0xFF1C1A26),
             onSurface = Q.Text,
             surfaceContainer = Color(0xFF221F2E),
@@ -79,11 +108,35 @@ fun QuartzTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** A rounded glass panel: the building block of every Quartz surface. */
+/** Hands out an order to the panels of a settings screen as they first show, so they arrive one after another. */
+class Stagger {
+    internal var next = 0
+}
+
+val LocalStagger = compositionLocalOf<Stagger?> { null }
+
+/**
+ * A rounded glass panel: the building block of every Quartz surface. On a settings screen, panels fade up into
+ * place as the screen arrives, one a moment after another (and so does one that shows up later, when a setting
+ * opens it).
+ */
 @Composable
 fun GlassPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val stagger = LocalStagger.current
+    val order = remember { stagger?.let { it.next++ } ?: -1 }
+    val appear = remember { Animatable(if (order < 0) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (order >= 0) {
+            delay(60L + minOf(order, 6) * 45L)
+            appear.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+        }
+    }
     Column(
         modifier
+            .graphicsLayer {
+                alpha = appear.value
+                translationY = (1f - appear.value) * 18.dp.toPx()
+            }
             .fillMaxWidth()
             .clip(Q.PanelShape)
             .background(Q.Glass)
@@ -252,7 +305,7 @@ fun Toggle(checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Uni
         enabled = enabled,
         colors = SwitchDefaults.colors(
             checkedTrackColor = Q.Accent,
-            checkedThumbColor = Color.White,
+            checkedThumbColor = Q.OnAccent,
             uncheckedTrackColor = Q.Glass,
             uncheckedThumbColor = Q.TextDim,
             uncheckedBorderColor = Q.Edge,
@@ -408,7 +461,7 @@ fun PrimaryButton(text: String, modifier: Modifier = Modifier, enabled: Boolean 
             .padding(horizontal = 24.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = Color.White.copy(alpha = if (enabled) 1f else 0.4f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = (if (enabled) Q.OnAccent else Color.White).copy(alpha = if (enabled) 1f else 0.4f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

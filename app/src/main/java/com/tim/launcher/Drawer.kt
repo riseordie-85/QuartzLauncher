@@ -307,7 +307,8 @@ private const val CLOSE_CONTENT_START = 0.72f
 private const val CLOSE_MELT = 0.25f
 
 /** The drawer card's color: black, like the top bar, so apps read well on any wallpaper. */
-private val CardDrawerColor = Color(0xFF0B0B0F)
+/** The drawer card (and Settings) is near black. */
+internal val CardDrawerColor = Color(0xFF0B0B0F)
 
 /** Set inside the drawer card: its search, tabs and letters take the card look's colors. */
 private val LocalDrawerCard = staticCompositionLocalOf<CardStyle?> { null }

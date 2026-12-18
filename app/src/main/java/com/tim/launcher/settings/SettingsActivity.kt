@@ -24,6 +24,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import com.tim.launcher.ui.Q
 import com.tim.launcher.ui.QuartzTheme
 import com.tim.launcher.wizard.SetupWizard
@@ -59,6 +73,10 @@ class SettingsActivity : ComponentActivity() {
         store.ensureGridDefaults(type)
         if (start == Route.WIZARD) SetupNag.current = java.lang.ref.WeakReference(this)
 
+        // The card look, for Settings' own card: its shadow, and the secondary color as the accent from the first frame
+        val card = com.tim.launcher.CardStyle.of(store, com.tim.launcher.WallPalette.saved(this) ?: emptyList())
+        Q.useAccent(card.secondary)
+
         setContent {
             QuartzTheme {
                 var stack by remember { mutableStateOf(listOf(start)) }
@@ -80,13 +98,38 @@ class SettingsActivity : ComponentActivity() {
                 }
                 BackHandler { back() }
 
+                // Settings is a dark card, like the drawer, over the blurred home screen; the secondary color is
+                // its accent. It rises into place as it opens.
+                val rise = remember { Animatable(0f) }
+                LaunchedEffect(Unit) { rise.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+                val shape = RoundedCornerShape(com.tim.launcher.CARD_RADIUS)
                 Box(Modifier.fillMaxSize().background(Q.Scrim)) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.systemBars)
+                            .padding(horizontal = 10.dp)
+                            .padding(top = 6.dp, bottom = 8.dp)
+                            .graphicsLayer {
+                                val p = rise.value
+                                alpha = p
+                                translationY = (1f - p) * 40.dp.toPx()
+                                scaleX = 0.96f + 0.04f * p
+                                scaleY = 0.96f + 0.04f * p
+                            }
+                            .then(if (card.shadow) Modifier.shadow(24.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
+                            .clip(shape)
+                            .background(com.tim.launcher.CardDrawerColor),
+                    ) {
                     AnimatedContent(
                         targetState = stack,
                         transitionSpec = {
+                            // A new screen slides in from the right over the one it came from (which drifts left and
+                            // fades); going back, the reverse
                             val forward = targetState.size >= initialState.size
-                            (slideInHorizontally { if (forward) it / 4 else -it / 4 } + fadeIn()) togetherWith
-                                (slideOutHorizontally { if (forward) -it / 4 else it / 4 } + fadeOut())
+                            val spec = tween<IntOffset>(360, easing = FastOutSlowInEasing)
+                            (slideInHorizontally(spec) { if (forward) it else -it / 3 } + fadeIn(tween(240))) togetherWith
+                                (slideOutHorizontally(spec) { if (forward) -it / 3 else it } + fadeOut(tween(240)))
                         },
                         label = "settings",
                     ) { s ->
@@ -111,6 +154,7 @@ class SettingsActivity : ComponentActivity() {
                                 if (stack.size > 1) stack = stack.dropLast(1) else finish()
                             })
                         }
+                    }
                     }
                 }
             }
