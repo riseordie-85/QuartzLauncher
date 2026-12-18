@@ -88,31 +88,9 @@ class Setting<T>(val id: String, val default: T, val codec: Codec<T>, val perScr
 enum class DockPosition(val label: String) { BOTTOM("Bottom"), RIGHT("Right"), TOP("Top"), LEFT("Left"), NONE("No dock") }
 enum class DockLength(val label: String) { FULL("Full width or height"), FIT("Fit to icons") }
 enum class DockAlign(val label: String) { START("Start"), CENTER("Center"), END("End") }
-/** Phase 3's dock shape. Only read once, to carry old choices over to [S.dockBackground] and [S.dockRadius]. */
-enum class DockShape(val label: String) { SQUARE("Square"), ROUNDED("Rounded"), NONE("No background") }
-enum class DockOutline(val label: String) {
-    STRAIGHT("Straight"), SLANTED("Slanted"), POINTED("Pointed"), WAVE("Wave"), FADE("Fade"),
-    ZIGZAG("Zigzag"), SAWTOOTH("Sawtooth"), ARCH("Arch"), BOWL("Bowl"), TILT_LEFT("Tilt, left high"), TILT_RIGHT("Tilt, right high"),
-    WAVY("Wavy band"), RIBBON("Ribbon"), WAVY_RIBBON("Wavy ribbon"),
-    ;
-
-    /** Shapes whose inner edge has teeth (their depth setting is the tooth size). */
-    val toothed get() = this == ZIGZAG || this == SAWTOOTH
-
-    /** Bands that ripple along their length (their depth setting is how high the ripple goes). */
-    val wavy get() = this == WAVY || this == WAVY_RIBBON
-
-    /** Banners with folded tails tucked behind each end. */
-    val tailed get() = this == RIBBON || this == WAVY_RIBBON
-
-    /** Shapes with a depth setting: how big the teeth are, or how far the curve, tilt or ripple goes. */
-    val hasDepth get() = toothed || wavy || this == ARCH || this == BOWL || this == TILT_LEFT || this == TILT_RIGHT
-}
-
 /** A line drawn around an icon, the dock or a widget panel. Pen thickens and thins like a fountain pen's nib. */
 enum class StrokeStyle(val label: String) { NONE("None"), SOLID("Solid"), DASHED("Dashed"), DOTTED("Dotted"), PEN("Pen") }
-enum class DockFill(val label: String) { GLASS("Glass"), GRADIENT("Gradient") }
-/** Which way a gradient runs (the dock's, icon plates'). Radial glows out from the middle. */
+/** Which way an icon plate's gradient runs (drawing only). Radial glows out from the middle. */
 enum class GradientDirection(val label: String) { HORIZONTAL("Across →"), VERTICAL("Down ↓"), DIAGONAL("Diagonal ↘"), RADIAL("Radial ◎") }
 enum class DockEdge(val label: String) { NONE("None"), HAIRLINE("Hairline"), SOFT("Soft light"), BRIGHT("Bright light") }
 enum class CoverSide(val label: String) { LEFT("Left half"), RIGHT("Right half") }
@@ -122,7 +100,6 @@ enum class ButtonEnd(val label: String) { START("Start of the dock"), END("End o
 enum class ButtonIcon(val label: String) { QUARTZ("Quartz Q"), GRID("Grid"), DOTS("Dots"), CIRCLE("Circle") }
 enum class DrawerView(val label: String) { ICONS("Icons"), LIST("List") }
 enum class DrawerScroll(val label: String) { VERTICAL("Vertical (infinite)"), HORIZONTAL("Horizontal (paged)") }
-enum class DrawerStyle(val label: String) { FULL("Full screen"), FLOATING("Floating box"), SIDE("Side list"), BOTTOM("Bottom popup") }
 enum class DrawerSort(val label: String) { ALPHA("A to Z"), INSTALLED("Newest first"), CUSTOM("Custom order") }
 enum class TabMode(val label: String) { NONE("No tabs"), CUSTOM("My tabs"), AUTO("Automatic") }
 enum class IconShape(val label: String) {
@@ -213,38 +190,6 @@ enum class GestureSlot(val label: String) {
     PINCH("Pinch"),
 }
 
-/** One place's icon style (the dock's or the drawer's). The home screen uses the plain icon settings in [S]. */
-class IconPlaceSettings(id: String) {
-    val shape = Setting("look.$id.iconShape", IconShape.SYSTEM, EnumCodec(IconShape.entries.toTypedArray()))
-    val force = Setting("look.$id.iconForceShape", false, BoolCodec)
-    val style = Setting("look.$id.iconStyle", IconStyle.DEFAULT, EnumCodec(IconStyle.entries.toTypedArray()))
-    val background = Setting("look.$id.iconBackground", IconBackground.NONE, EnumCodec(IconBackground.entries.toTypedArray()))
-    val color = Setting("look.$id.iconBgColor", 0xFF8C6CFF.toInt(), IntCodec)
-    val color2 = Setting("look.$id.iconBgColor2", 0xFF2546A8.toInt(), IntCodec)
-    val pattern = Setting("look.$id.iconPattern", PatternStyle.NONE, EnumCodec(PatternStyle.entries.toTypedArray()))
-    val patternStrength = Setting("look.$id.iconPatternStrength", 0.3f, FloatCodec)
-    val patternSize = Setting("look.$id.iconPatternScale", 0.5f, FloatCodec)
-    val patternWeight = Setting("look.$id.iconPatternWeight", 0.5f, FloatCodec)
-    val patternAnchor = Setting("look.$id.iconPatternAnchor", PatternAnchor.CENTER, EnumCodec(PatternAnchor.entries.toTypedArray()))
-    val patternDark = Setting("look.$id.iconPatternDark", false, BoolCodec)
-    val gradient = Setting("look.$id.iconGradient", GradientDirection.DIAGONAL, EnumCodec(GradientDirection.entries.toTypedArray()))
-    val edge = Setting("look.$id.iconEdge", DockEdge.NONE, EnumCodec(DockEdge.entries.toTypedArray()))
-    val shadow = Setting("look.$id.iconShadow", IconShadow.NONE, EnumCodec(IconShadow.entries.toTypedArray()))
-    val stroke = Setting("look.$id.iconStroke", StrokeStyle.NONE, EnumCodec(StrokeStyle.entries.toTypedArray()))
-    val strokeColor = Setting("look.$id.iconStrokeColor", 0xE6FFFFFF.toInt(), IntCodec)
-    val strokeWidth = Setting("look.$id.iconStrokeWidth", 2f, FloatCodec)
-
-    /** Everything about how this place's icons look ([force] is about icon packs, so it isn't here). */
-    val look: List<Setting<*>> = listOf(
-        shape, style, background, color, color2, pattern, patternStrength, patternSize, patternWeight, patternAnchor, patternDark,
-        gradient, edge, shadow, stroke, strokeColor, strokeWidth,
-    )
-}
-
-/** A dock or drawer icon setting, or the home screen's while that place hasn't been given its own. */
-fun <T> SettingsStore.orHome(place: Setting<T>?, home: Setting<T>): T =
-    if (place != null && owner(place, Scope.GLOBAL) != null) this[place] else this[home]
-
 /** Every setting Quartz knows about. Changing an id here orphans saved values, so ids stay stable. */
 object S {
     // Home screen
@@ -270,47 +215,11 @@ object S {
 
     // Dock
     val dockPosition = Setting("dock.position", DockPosition.BOTTOM, EnumCodec(DockPosition.entries.toTypedArray()), perScreen = true)
-    val dockLength = Setting("dock.length", DockLength.FULL, EnumCodec(DockLength.entries.toTypedArray()), perScreen = true)
-    /** Where a "fit" side dock sits along its edge. */
+    /** Where a side dock sits along its edge. */
     val dockAlign = Setting("dock.align", DockAlign.END, EnumCodec(DockAlign.entries.toTypedArray()), perScreen = true)
-    /** Where the icons sit inside a full-length dock. (A fit dock always centers its icons.) */
-    val dockIconAlign = Setting("dock.iconAlign", DockAlign.CENTER, EnumCodec(DockAlign.entries.toTypedArray()), perScreen = true)
     /** 0 means unlimited (the dock scrolls). */
     val dockIcons = Setting("dock.icons", 5, IntCodec, perScreen = true)
-    val dockShape = Setting("dock.shape", DockShape.ROUNDED, EnumCodec(DockShape.entries.toTypedArray()))
-    /** 0 is square. Phase 3 started at 4. */
-    val dockRadius = Setting("dock.radius", 28, IntCodec)
-    val dockBackground = Setting("dock.background", true, BoolCodec)
-    val dockOutline = Setting("dock.outline", DockOutline.STRAIGHT, EnumCodec(DockOutline.entries.toTypedArray()))
-    /** Off: the dock sits flush against the screen edge, like a taskbar. */
-    val dockFloating = Setting("dock.floating", true, BoolCodec)
-    val dockFill = Setting("dock.fill", DockFill.GLASS, EnumCodec(DockFill.entries.toTypedArray()))
-    /** The gradient's second color (the first is the shared glass color). */
-    val dockColor2 = Setting("dock.color2", 0xFF2546A8.toInt(), IntCodec)
-    val dockPattern = Setting("dock.pattern", PatternStyle.NONE, EnumCodec(PatternStyle.entries.toTypedArray()))
-    val dockPatternStrength = Setting("dock.patternStrength", 0.3f, FloatCodec)
-    /** How big the pattern's shapes are, 0–1, with 0.5 the usual size. */
-    val dockPatternSize = Setting("dock.patternScale", 0.5f, FloatCodec)
-    /** How heavy the dock pattern's lines and dots are, 0–1. */
-    val dockPatternWeight = Setting("dock.patternWeight", 0.5f, FloatCodec)
-    /** Where the dock's rings spread from, on the screen (so they match the wallpaper's). */
-    val dockPatternAnchor = Setting("dock.patternAnchor", PatternAnchor.CENTER, EnumCodec(PatternAnchor.entries.toTypedArray()))
-    /** Dark lines and dots in the dock's pattern instead of light ones. */
-    val dockPatternDark = Setting("dock.patternDark", false, BoolCodec)
-    val dockGradientDirection = Setting("dock.gradientDirection", GradientDirection.HORIZONTAL, EnumCodec(GradientDirection.entries.toTypedArray()))
-    val dockEdge = Setting("dock.edge", DockEdge.SOFT, EnumCodec(DockEdge.entries.toTypedArray()))
-    /** Tooth size for Zigzag and Ribbon, or how deep Arch, Bowl and Tilt go: 0 small, 1 big. */
-    val dockDepth = Setting("dock.depth", 0.5f, FloatCodec)
-    /** A line around the dock (and widget panels and the drawer, which match it). Width in dp. */
-    val dockStroke = Setting("dock.stroke", StrokeStyle.NONE, EnumCodec(StrokeStyle.entries.toTypedArray()))
-    val dockStrokeColor = Setting("dock.strokeColor", 0xE6FFFFFF.toInt(), IntCodec)
-    val dockStrokeWidth = Setting("dock.strokeWidth", 2f, FloatCodec)
-    /** Extra room across the dock (above and below the icons on a bottom dock), in dp. */
-    val dockPadding = Setting("dock.padding", 0, IntCodec)
-    /** Extra room at the dock's two ends, in dp. */
-    val dockPaddingEnds = Setting("dock.paddingEnds", 0, IntCodec)
-    val swapHandle = Setting("dock.swapHandle", false, BoolCodec)
-    /** Flipped by the swap handle or gesture: left ↔ right, top ↔ bottom, on every screen. */
+    /** Flipped by the swap gesture: left ↔ right, on every screen. */
     val dockSwapped = Setting("dock.swapped", false, BoolCodec)
     val labelsDock = Setting("dock.labels", false, BoolCodec)
 
@@ -367,69 +276,27 @@ object S {
     val drawerView = Setting("drawer.view", DrawerView.ICONS, EnumCodec(DrawerView.entries.toTypedArray()))
     val drawerScroll = Setting("drawer.scroll", DrawerScroll.VERTICAL, EnumCodec(DrawerScroll.entries.toTypedArray()))
     val drawerCols = Setting("drawer.cols", 4, IntCodec, perScreen = true)
-    val drawerStyle = Setting("drawer.style", DrawerStyle.FULL, EnumCodec(DrawerStyle.entries.toTypedArray()), perScreen = true)
     val drawerSort = Setting("drawer.sort", DrawerSort.ALPHA, EnumCodec(DrawerSort.entries.toTypedArray()))
     val drawerTabs = Setting("drawer.tabs", false, BoolCodec)
     val drawerTabMode = Setting("drawer.tabMode", TabMode.NONE, EnumCodec(TabMode.entries.toTypedArray()))
     /** Columns fit the space on their own; off uses [drawerCols]. */
     val drawerColsAuto = Setting("drawer.colsAuto", true, BoolCodec)
-    /** How much of the screen a floating, side or bottom drawer takes, 0.4–1. */
-    val drawerSize = Setting("drawer.size", 0.8f, FloatCodec, perScreen = true)
     /** Letter (A to Z) or month (newest first) headings between apps. */
     val drawerDividers = Setting("drawer.dividers", false, BoolCodec)
     /** A strip of letters down the side of a scrolling drawer: slide along it to jump through your apps. */
     val drawerLetters = Setting("drawer.letters", true, BoolCodec)
     /** The drawer opens on the tab and spot you left it at, instead of the top of All apps. */
     val drawerRemember = Setting("drawer.remember", false, BoolCodec)
-    /** Off: the dock stays on screen while the drawer is open. */
-    val drawerHideDock = Setting("drawer.hideDock", false, BoolCodec, perScreen = true)
-    /** With the dock showing, the drawer runs under it (to the screen edge) and apps scroll beneath the dock. */
-    val drawerBehindDock = Setting("drawer.behindDock", false, BoolCodec)
     val searchSettings = Setting("search.settings", true, BoolCodec)
     val searchContacts = Setting("search.contacts", false, BoolCodec)
     val labelsDrawer = Setting("drawer.labels", true, BoolCodec)
 
     // Appearance
-    val panelColor = Setting("look.panelColor", 0xFF1E1B2E.toInt(), IntCodec)
-    val panelOpacity = Setting("look.panelOpacity", 0.55f, FloatCodec)
-    val panelBlur = Setting("look.panelBlur", 0.6f, FloatCodec)
-    val iconsMatch = Setting("look.iconsMatch", true, BoolCodec)
-    val iconShape = Setting("look.iconShape", IconShape.SYSTEM, EnumCodec(IconShape.entries.toTypedArray()))
-    val iconStyle = Setting("look.iconStyle", IconStyle.DEFAULT, EnumCodec(IconStyle.entries.toTypedArray()))
-    val iconBackground = Setting("look.iconBackground", IconBackground.NONE, EnumCodec(IconBackground.entries.toTypedArray()))
-    /** The background color when [iconBackground] is "Color". */
-    val iconBgColor = Setting("look.iconBgColor", 0xFF8C6CFF.toInt(), IntCodec)
-    /** The background gradient's second color, and a pattern drawn over the background. */
-    val iconBgColor2 = Setting("look.iconBgColor2", 0xFF2546A8.toInt(), IntCodec)
-    val iconPattern = Setting("look.iconPattern", PatternStyle.NONE, EnumCodec(PatternStyle.entries.toTypedArray()))
-    val iconPatternStrength = Setting("look.iconPatternStrength", 0.3f, FloatCodec)
-    val iconPatternSize = Setting("look.iconPatternScale", 0.5f, FloatCodec)
-    val iconPatternWeight = Setting("look.iconPatternWeight", 0.5f, FloatCodec)
-    /** Where an icon's rings spread from, on the icon itself. */
-    val iconPatternAnchor = Setting("look.iconPatternAnchor", PatternAnchor.CENTER, EnumCodec(PatternAnchor.entries.toTypedArray()))
-    /** Dark lines and dots in an icon's pattern instead of light ones. */
-    val iconPatternDark = Setting("look.iconPatternDark", false, BoolCodec)
-    val iconGradient = Setting("look.iconGradient", GradientDirection.DIAGONAL, EnumCodec(GradientDirection.entries.toTypedArray()))
-    /** A lit rim around each icon, like the dock's. */
-    val iconEdge = Setting("look.iconEdge", DockEdge.NONE, EnumCodec(DockEdge.entries.toTypedArray()))
-    /** A line around each icon, along its shape. Width in dp at normal icon size. */
-    val iconStroke = Setting("look.iconStroke", StrokeStyle.NONE, EnumCodec(StrokeStyle.entries.toTypedArray()))
-    val iconStrokeColor = Setting("look.iconStrokeColor", 0xE6FFFFFF.toInt(), IntCodec)
-    val iconStrokeWidth = Setting("look.iconStrokeWidth", 2f, FloatCodec)
-    /** A shadow under each icon. */
-    val iconShadow = Setting("look.iconShadow", IconShadow.NONE, EnumCodec(IconShadow.entries.toTypedArray()))
-    /** Cut every icon to the shape, even ones from an icon pack. */
-    val iconForceShape = Setting("look.iconForceShape", false, BoolCodec)
-    /** Icon pack package names; "" is the apps' own icons. Home is used everywhere when icons match. */
+    /** The icon pack (a package name) for the Icon pack look; "" is none. */
     val iconPackHome = Setting("look.iconPackHome", "", StringCodec)
-    val iconPackDock = Setting("look.iconPackDock", "", StringCodec)
-    val iconPackDrawer = Setting("look.iconPackDrawer", "", StringCodec)
     /** How big dock and drawer icons are (the home screen's size is per screen: [iconSize]). */
     val dockIconSize = Setting("dock.iconSize", 1.0f, FloatCodec)
     val drawerIconSize = Setting("drawer.iconSize", 1.0f, FloatCodec)
-    /** The dock's and drawer's own icon style, used when icons don't match everywhere. Unset ones follow home. */
-    val iconsDock = IconPlaceSettings("dock")
-    val iconsDrawer = IconPlaceSettings("drawer")
     /** Notification badges; needs notification access, which you turn on yourself. */
     val badgesOn = Setting("look.badgesOn", false, BoolCodec)
     val badgeStyle = Setting("look.badgeStyle", BadgeStyle.DOT, EnumCodec(BadgeStyle.entries.toTypedArray()))
@@ -493,8 +360,7 @@ object S {
 
     /** Every per-screen setting, for counting what's synced vs split. */
     val perScreenSettings: List<Setting<*>> = listOf(
-        gridCols, gridRows, labelsHome, iconSize, dockPosition, dockLength, dockAlign, dockIconAlign, dockIcons, drawerCols, drawerStyle,
-        drawerSize,
+        gridCols, gridRows, labelsHome, iconSize, dockPosition, dockAlign, dockIcons, drawerCols,
     )
 }
 
@@ -642,17 +508,6 @@ class SettingsStore private constructor(context: Context) {
  * the extra icons are added after your folded ones. Until it's set on its own, unfolded doubles a top or bottom
  * dock (twice the width) and matches a side dock.
  */
-/**
- * Carries phase 3's dock shape over to the new settings once: "No background" turns the background off and
- * "Square" sets roundness to 0.
- */
-fun SettingsStore.migrateDockShape() {
-    if (owner(S.dockShape, Scope.GLOBAL) == null || owner(S.dockBackground, Scope.GLOBAL) != null) return
-    val old = this[S.dockShape]
-    set(S.dockBackground, value = old != DockShape.NONE)
-    if (old == DockShape.SQUARE) set(S.dockRadius, value = 0)
-}
-
 /** Where the dock really is on [scope]: its position, flipped if the dock has been swapped. */
 fun SettingsStore.dockPositionOn(scope: Scope): DockPosition {
     val p = this[S.dockPosition, scope]

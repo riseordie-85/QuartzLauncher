@@ -86,7 +86,6 @@ import androidx.compose.ui.unit.sp
 import com.tim.launcher.settings.ButtonEnd
 import com.tim.launcher.settings.ButtonIcon
 import com.tim.launcher.settings.DockAlign
-import com.tim.launcher.settings.DockLength
 import com.tim.launcher.settings.DockPosition
 import com.tim.launcher.ui.Q
 import kotlinx.coroutines.delay
@@ -107,7 +106,6 @@ import kotlinx.coroutines.flow.drop
  */
 
 private const val HINGE_GAP_DP = 24
-private const val SIDE_PAD_DP = 12
 private val REFLOW_CELL = 92.dp
 
 @Composable
@@ -147,112 +145,13 @@ fun HomeLayout(screen: ScreenState, vm: HomeViewModel, drag: DragController, sho
     }
 }
 
-/**
- * Just the dock, laid out exactly as on the home screen (same frame, nothing else in it), to draw over a drawer that
- * goes behind the dock.
- */
-@Composable
-fun DockOverlay(screen: ScreenState, vm: HomeViewModel, drag: DragController) {
-    val unfolded = screen.posture == Posture.UNFOLDED
-    val own = unfolded && vm.board == Board.INNER
-    val dock = if (unfolded && !own) unfoldedDock(vm) else coverDock(vm)
-    HomeFrame(dock, vm, drag) { }
-}
-
 // ---- Frame and dock ----
 
-/**
- * Places the content and the dock according to the dock's position for this screen. A floating dock keeps a margin
- * like everything else; a flush one runs to the screen edge (under the navigation or status bar) and keeps its
- * icons clear of the bar instead.
- */
+/** The home card (see [CardFrame]); nothing without one. */
 @Composable
 private fun HomeFrame(dock: List<SlotRef>, vm: HomeViewModel, drag: DragController, content: @Composable ColumnScope.() -> Unit) {
-    LocalCardStyle.current?.let { card ->
-        CardFrame(card, dock, vm, drag, content)
-        return
-    }
-    val look = LocalHomeLook.current
-    val flush = look.dock.background && !look.dock.floating
-    val pad = SIDE_PAD_DP.dp
-    val bars = WindowInsets.systemBars
-    val handle = look.swapHandle
-    when (val edge = look.dockPosition) {
-        DockPosition.BOTTOM -> Column(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.weight(1f).fillMaxWidth()
-                    .windowInsetsPadding(bars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = pad),
-                content = content,
-            )
-            if (handle) SwapHandle(vertical = false)
-            DockBar(
-                dock, vertical = false, vm, drag, edge,
-                outer = if (flush) Modifier else Modifier
-                    .windowInsetsPadding(bars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = pad).padding(top = if (handle) 0.dp else 6.dp, bottom = 10.dp),
-                inner = if (flush) Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)) else Modifier,
-            )
-        }
-        DockPosition.TOP -> Column(Modifier.fillMaxSize()) {
-            DockBar(
-                dock, vertical = false, vm, drag, edge,
-                outer = if (flush) Modifier else Modifier
-                    .windowInsetsPadding(bars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = pad).padding(top = 6.dp, bottom = if (handle) 0.dp else 6.dp),
-                inner = if (flush) Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)) else Modifier,
-            )
-            if (handle) SwapHandle(vertical = false)
-            Column(
-                Modifier.weight(1f).fillMaxWidth()
-                    .windowInsetsPadding(bars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = pad),
-                content = content,
-            )
-        }
-        DockPosition.LEFT -> Row(Modifier.fillMaxSize()) {
-            DockBar(
-                dock, vertical = true, vm, drag, edge,
-                outer = if (flush) Modifier else Modifier
-                    .windowInsetsPadding(bars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Left))
-                    .padding(start = pad).padding(vertical = 8.dp),
-                inner = if (flush) Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Left)) else Modifier,
-            )
-            if (handle) SwapHandle(vertical = true) else Spacer(Modifier.width(8.dp))
-            Column(
-                Modifier.weight(1f).fillMaxHeight()
-                    .windowInsetsPadding(bars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Right))
-                    .padding(end = pad),
-                content = content,
-            )
-        }
-        DockPosition.RIGHT -> Row(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.weight(1f).fillMaxHeight()
-                    .windowInsetsPadding(bars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Left))
-                    .padding(start = pad),
-                content = content,
-            )
-            if (handle) SwapHandle(vertical = true) else Spacer(Modifier.width(8.dp))
-            DockBar(
-                dock, vertical = true, vm, drag, edge,
-                outer = if (flush) Modifier else Modifier
-                    .windowInsetsPadding(bars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Right))
-                    .padding(end = pad).padding(vertical = 8.dp),
-                inner = if (flush) Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Vertical + WindowInsetsSides.Right)) else Modifier,
-            )
-        }
-        DockPosition.NONE -> Column(Modifier.fillMaxSize().windowInsetsPadding(bars).padding(horizontal = pad)) {
-            Column(Modifier.weight(1f).fillMaxWidth(), content = content)
-            // No dock: the apps button (if you use one) sits on the home screen
-            if (look.button != null) {
-                Box(
-                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    contentAlignment = if (look.button == ButtonEnd.START) Alignment.CenterStart else Alignment.CenterEnd,
-                ) { DrawerButton() }
-            }
-        }
-    }
+    val card = LocalCardStyle.current ?: return
+    CardFrame(card, dock, vm, drag, content)
 }
 
 /**
@@ -281,7 +180,7 @@ private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, d
                 .cardOverlay(card),
         ) {
             // Frosted icons and folders on the card show the card, not holes through to the wallpaper
-            CompositionLocalProvider(LocalLabelColor provides card.onCard, LocalGlass provides null) {
+            CompositionLocalProvider(LocalLabelColor provides card.onCard) {
                 Column(Modifier.fillMaxSize()) {
                     CardTopBar(card.topBar, look.openSearch, look.onTopBarBounds, card.searchBeside)
                     val pad = 10.dp
@@ -318,35 +217,6 @@ private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, d
     }
 }
 
-/** The swap handle: a small pill on the dock's inner edge. Tap it to move the dock to the opposite side. */
-@Composable
-private fun SwapHandle(vertical: Boolean) {
-    val look = LocalHomeLook.current
-    val ink = LocalLabelColor.current
-    // Steps aside with the dock while the dock shows over a drawer
-    val hidden = LocalDockHidden.current && !LocalDockCopy.current
-    Box(
-        (if (vertical) Modifier.fillMaxHeight().width(24.dp) else Modifier.fillMaxWidth().height(24.dp))
-            .then(if (hidden) Modifier.graphicsLayer { alpha = 0f } else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .size(if (vertical) 24.dp else 56.dp, if (vertical) 56.dp else 24.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { look.swapDock() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier
-                    .size(if (vertical) 5.dp else 40.dp, if (vertical) 40.dp else 5.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(ink.copy(alpha = 0.55f)),
-            )
-        }
-    }
-}
-
 private fun coverDock(vm: HomeViewModel): List<SlotRef> = vm.dockCover.indices.map { SlotRef(Area.DOCK_COVER, it) }
 
 /** The unfolded dock: your folded dock icons first, then the extra unfolded slots after them. */
@@ -354,11 +224,9 @@ private fun unfoldedDock(vm: HomeViewModel): List<SlotRef> =
     coverDock(vm) + vm.dockExtra.indices.map { SlotRef(Area.DOCK_EXTRA, it) }
 
 /**
- * The dock. It only holds the icons you've put in it, so it shrinks when it isn't full; while you drag an icon,
- * one empty spot appears at the end to drop into.
- *  - Full: spans the edge, with the icons at the start, middle or end.
- *  - Fit: only as long as its icons, icons centered. A fit side dock sits at the top, middle or bottom.
- * If the icons don't fit, the dock scrolls. The apps button sits at the chosen end.
+ * The dock: a solid pill in the card's dock color (with or without a border), only as long as its icons. While you
+ * drag an icon, one empty spot appears at the end to drop into. If the icons don't fit, the dock scrolls. The apps
+ * button sits at the chosen end. A side dock sits at the top, middle or bottom.
  */
 @Composable
 private fun DockBar(
@@ -370,20 +238,13 @@ private fun DockBar(
     outer: Modifier,
     inner: Modifier,
 ) {
-    // Hidden (but still laid out, so it keeps its place) while its copy shows over a drawer that goes behind it
-    val hidden = LocalDockHidden.current && !LocalDockCopy.current
-    // The card's dock lifts off as the drawer opens (it becomes the drawer's search bar)
-    val lifting = LocalCardStyle.current != null
+    val card = LocalCardStyle.current ?: return
+    // The dock lifts off as the drawer opens (it becomes the drawer's search bar)
     val drawerP = LocalDrawerProgress.current
     val drawerClosing = LocalDrawerClosing.current
-    val modifier = when {
-        hidden -> outer.graphicsLayer { alpha = 0f }
-        // (closing, the drawer shrinks into the top bar instead, and the dock is simply there underneath)
-        lifting -> outer.graphicsLayer { alpha = if (drawerClosing()) 1f else 1f - phase(drawerP(), 0f, 0.06f) }
-        else -> outer
-    }
+    // (closing, the drawer shrinks into the top bar instead, and the dock is simply there underneath)
+    val modifier = outer.graphicsLayer { alpha = if (drawerClosing()) 1f else 1f - phase(drawerP(), 0f, 0.06f) }
     val look = LocalHomeLook.current
-    val fullLength = look.dockLength == DockLength.FULL
     val button = look.button
     SideEffect { drag.dockVertical = vertical }
     // While dragging, the icon being moved keeps its spot (so its drag carries on), and there's an empty spot at
@@ -394,23 +255,17 @@ private fun DockBar(
     val dropSpot = if (drag.active && !makingRoom && !isWidgetKey(drag.key)) slots.firstOrNull { drag.shown(vm, it) == null && it != drag.source } else null
     val refs = if (dropSpot != null) filled + dropSpot else filled
     val count = refs.size + if (button != null) 1 else 0
-    // An empty dock still keeps its room from the screen edge (the content no longer has insets on that side)
-    // (it still reports where it is, or an open drawer would leave room for the icons it used to have)
+    // An empty dock still reports where it is, or an open drawer would leave room for the icons it used to have
     if (count == 0) { Spacer(modifier.then(inner).onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) }); return }
-    val style = look.dock
-    // The card look's dock: a solid pill, sized to its icons, with or without a border
-    val card = LocalCardStyle.current
-    val full = fullLength && card == null
-    val padAcross = if (card != null) 6.dp else style.padding.dp
-    val waveRoom = if (card != null) 0.dp else style.waveRoom
-    val outerRoom = if (card != null) 0.dp else style.outerRoom
-    fun endRoomFor(depth: Dp) = if (card != null) 10.dp else 8.dp + style.endRoom(depth)
-    // Page bubbles: while the pages move, the card's dock icons turn into a bubble per page. Each icon shrinks into
-    // a bubble, and the bubbles spread out; the page you're on grows into its color as you swipe; when the pages
-    // stop, the bubbles slide back and the icons pop out of them. (Not while an icon is being dragged: the dock is a place to drop it.)
+    val padAcross = 6.dp
+    val ends = 10.dp
+    // Page bubbles: while the pages move, the dock's icons turn into a bubble per page. Each icon shrinks into a
+    // bubble, and the bubbles spread out; the page you're on grows into its color as you swipe; when the pages stop,
+    // the bubbles slide back and the icons pop out of them. (Not while an icon is being dragged: the dock is a place
+    // to drop it.)
     val motion = LocalPageMotion.current
     val bubbles = remember { Animatable(0f) }
-    val wantBubbles = card != null && motion != null && motion.count > 1 && motion.moving && !drag.active
+    val wantBubbles = motion != null && motion.count > 1 && motion.moving && !drag.active
     LaunchedEffect(wantBubbles) {
         if (wantBubbles) {
             bubbles.animateTo(1f, tween(((1f - bubbles.value) * BUBBLES_IN_MS).toInt().coerceAtLeast(1), easing = LinearEasing))
@@ -424,9 +279,9 @@ private fun DockBar(
             }
         }
     }
-    val bubbleColors = remember(card) { card?.pageBubbleColors() }
-    fun bubbleLayer(vertical: Boolean, cell: Dp, icon: Dp, ends: Dp): Modifier =
-        if (card == null || motion == null || bubbleColors == null) Modifier else Modifier.drawWithContent {
+    val bubbleColors = remember(card) { card.pageBubbleColors() }
+    fun bubbleLayer(vertical: Boolean, cell: Dp, icon: Dp): Modifier =
+        if (motion == null) Modifier else Modifier.drawWithContent {
             drawContent()
             pageBubbles(
                 vertical, motion, bubbles.value, count, cell.toPx(), icon.toPx(), ends.toPx(),
@@ -434,57 +289,38 @@ private fun DockBar(
             )
         }
     // The icons (and the drawer button) shrink into the bubbles, and pop back out of them after
-    val iconFade: Modifier = if (card == null) Modifier else Modifier.graphicsLayer {
+    val iconFade: Modifier = Modifier.graphicsLayer {
         val (scale, fade) = iconToBubble(bubbles.value)
         alpha = fade
         scaleX = scale
         scaleY = scale
     }
-    fun surface(depth: Dp): Modifier = if (card != null) {
-        val pill = RoundedCornerShape(50)
-        Modifier
-            .clip(pill)
-            .background(card.dock)
-            .then(card.dockBorder?.let { Modifier.border(2.dp, it, pill) } ?: Modifier)
-    } else {
-        Modifier.dockSurface(style, look.panel, edge, look.onPanel, style.slant(depth))
-    }
+    val pill = RoundedCornerShape(50)
+    val surface = Modifier
+        .clip(pill)
+        .background(card.dock)
+        .then(card.dockBorder?.let { Modifier.border(2.dp, it, pill) } ?: Modifier)
+        .then(inner)
 
-    CompositionLocalProvider(LocalLabelColor provides (card?.onDock ?: look.onPanel), LocalIconSlot provides IconSlot.DOCK) {
+    CompositionLocalProvider(LocalLabelColor provides card.onDock, LocalIconSlot provides IconSlot.DOCK) {
 
     if (!vertical) {
-        // (The card reports its pill's own bounds, which the drawer's search bar grows out of)
-        BoxWithConstraints(
-            modifier.fillMaxWidth().then(if (card == null) Modifier.onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) } else Modifier),
-            contentAlignment = Alignment.Center,
-        ) {
+        BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             val iconSize = 56.dp * look.dockIconScale
-            // The card's pill sits inside the card's margins: its cells are a little narrower, so five fit a phone
-            val cellW = if (card != null) maxOf(60.dp, iconSize + 8.dp) else maxOf(72.dp, iconSize + 16.dp)
+            // The pill sits inside the card's margins: its cells are a little narrower, so five fit a phone
+            val cellW = maxOf(60.dp, iconSize + 8.dp)
             val cellH = iconSize + if (look.labelsDock) 36.dp else 20.dp
-            val depth = cellH + padAcross * 2 + waveRoom + outerRoom
-            val ends = endRoomFor(depth)
-            // The padding at the ends counts too, or a slanted dock squeezes its last icons instead of scrolling
             val scrolls = cellW * count + ends * 2 > maxWidth
-            val background = surface(depth).then(inner)
             Row(
-                (if (card != null) Modifier.onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) } else Modifier)
-                    .then(if (full || scrolls) Modifier.fillMaxWidth() else Modifier)
-                    .then(background)
-                    .then(bubbleLayer(false, cellW, iconSize, ends))
+                // (It reports the pill's own bounds, which the drawer's search bar grows out of)
+                Modifier.onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) }
+                    .then(if (scrolls) Modifier.fillMaxWidth() else Modifier)
+                    .then(surface)
+                    .then(bubbleLayer(false, cellW, iconSize))
                     .then(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
                     .padding(horizontal = ends)
-                    .padding(vertical = padAcross)
-                    .padding(
-                        top = if (edge == DockPosition.BOTTOM) waveRoom else outerRoom,
-                        bottom = if (edge == DockPosition.TOP) waveRoom else outerRoom,
-                    ),
-                horizontalArrangement = when {
-                    !full || scrolls -> Arrangement.Start
-                    look.dockIconAlign == DockAlign.START -> Arrangement.Start
-                    look.dockIconAlign == DockAlign.CENTER -> Arrangement.Center
-                    else -> Arrangement.End
-                },
+                    .padding(vertical = padAcross),
+                horizontalArrangement = Arrangement.Start,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (button == ButtonEnd.START) Box(Modifier.width(cellW).then(iconFade), contentAlignment = Alignment.Center) { DrawerButton() }
@@ -498,41 +334,27 @@ private fun DockBar(
         }
     } else {
         BoxWithConstraints(
-            modifier.fillMaxHeight().then(if (card == null) Modifier.onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) } else Modifier),
-            contentAlignment = when {
-                full -> Alignment.Center
-                look.dockAlign == DockAlign.START -> Alignment.TopCenter
-                look.dockAlign == DockAlign.CENTER -> Alignment.Center
-                else -> Alignment.BottomCenter
+            modifier.fillMaxHeight(),
+            contentAlignment = when (look.dockAlign) {
+                DockAlign.START -> Alignment.TopCenter
+                DockAlign.CENTER -> Alignment.Center
+                DockAlign.END -> Alignment.BottomCenter
             },
         ) {
             val iconSize = 52.dp * look.dockIconScale
             val cellH = maxOf(80.dp, iconSize + 28.dp)
             val cellW = maxOf(72.dp, iconSize + 20.dp)
-            val depth = cellW + padAcross * 2 + waveRoom + outerRoom
-            val ends = endRoomFor(depth)
             val scrolls = cellH * count + ends * 2 > maxHeight
-            val background = surface(depth).then(inner)
             Column(
-                (if (card != null) Modifier.onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) } else Modifier)
-                    .then(if (full || scrolls) Modifier.fillMaxHeight() else Modifier)
-                    .then(background)
-                    .then(bubbleLayer(true, cellH, iconSize, ends))
-                    // Padding and wave room widen the dock rather than squeezing the icons
-                    .width(cellW + padAcross * 2 + waveRoom + outerRoom)
+                Modifier.onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) }
+                    .then(if (scrolls) Modifier.fillMaxHeight() else Modifier)
+                    .then(surface)
+                    .then(bubbleLayer(true, cellH, iconSize))
+                    .width(cellW + padAcross * 2)
                     .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(vertical = ends)
-                    .padding(horizontal = padAcross)
-                    .padding(
-                        start = if (edge == DockPosition.RIGHT) waveRoom else outerRoom,
-                        end = if (edge == DockPosition.LEFT) waveRoom else outerRoom,
-                    ),
-                verticalArrangement = when {
-                    !full || scrolls -> Arrangement.Top
-                    look.dockIconAlign == DockAlign.START -> Arrangement.Top
-                    look.dockIconAlign == DockAlign.CENTER -> Arrangement.Center
-                    else -> Arrangement.Bottom
-                },
+                    .padding(horizontal = padAcross),
+                verticalArrangement = Arrangement.Top,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (button == ButtonEnd.START) Box(Modifier.height(cellH).then(iconFade), contentAlignment = Alignment.Center) { DrawerButton() }
@@ -957,7 +779,7 @@ private fun halfWidth(screen: ScreenState, available: Dp): Dp {
     val density = LocalDensity.current
     val gap = HINGE_GAP_DP.dp
     // Where the pages start: the screen edge's padding, or the card's margin and its own padding
-    val start = if (LocalCardStyle.current != null) 20.dp else SIDE_PAD_DP.dp
+    val start = 20.dp
     val hingeLocal = screen.hingeCenterPx
         ?.let { with(density) { it.toDp() } - start }
         ?: (available / 2)

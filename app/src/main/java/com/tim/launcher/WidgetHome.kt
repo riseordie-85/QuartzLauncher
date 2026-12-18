@@ -504,7 +504,7 @@ private fun AppWidgetBox(
                     .size(with(density) { (cw + insetPx * 2).toDp() }, with(density) { (ch + insetPx * 2).toDp() }),
             ) { WidgetCard(Modifier.fillMaxSize()) }
         }
-        val radius = with(density) { (look.dock.radius.coerceIn(14, 36).dp - inset).coerceAtLeast(6.dp).toPx() }
+        val radius = with(density) { (WIDGET_RADIUS - inset).coerceAtLeast(6.dp).toPx() }
         val clip = if (c == null) Modifier else Modifier.clip(
             remember(c, radius) {
                 object : Shape {
@@ -674,7 +674,7 @@ internal fun CarriedWidget(widget: HomeWidget, vm: HomeViewModel, drag: DragCont
                         .align(Alignment.Center)
                         .size(with(density) { picture.width.toDp() + 20.dp }, with(density) { picture.height.toDp() + 20.dp }),
                 ) {
-                    val corner = (LocalHomeLook.current.dock.radius.coerceIn(14, 36).dp - 10.dp).coerceAtLeast(6.dp)
+                    val corner = (WIDGET_RADIUS - 10.dp).coerceAtLeast(6.dp)
                     WidgetCard(Modifier.fillMaxSize())
                     Image(
                         picture,

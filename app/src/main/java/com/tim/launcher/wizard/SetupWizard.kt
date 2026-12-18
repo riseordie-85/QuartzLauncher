@@ -67,9 +67,6 @@ import com.tim.launcher.settings.DeviceType
 import com.tim.launcher.settings.DockLength
 import com.tim.launcher.settings.DockPosition
 import com.tim.launcher.settings.DockEdge
-import com.tim.launcher.settings.DockOutline
-import com.tim.launcher.settings.DockColorControls
-import com.tim.launcher.settings.DockStyleControls
 import com.tim.launcher.settings.DrawerOpen
 import com.tim.launcher.settings.DrawerScroll
 import com.tim.launcher.settings.DrawerView
@@ -82,17 +79,10 @@ import com.tim.launcher.settings.Profile
 import com.tim.launcher.settings.S
 import com.tim.launcher.settings.SettingsContext
 import com.tim.launcher.settings.BadgesSection
-import com.tim.launcher.settings.IconsSection
-import com.tim.launcher.IconSlot
-import com.tim.launcher.settings.IconDraftPreview
 import com.tim.launcher.Prefs
 import com.tim.launcher.WidgetKind
 import com.tim.launcher.settings.WeatherControls
-import com.tim.launcher.settings.IconDraft
-import com.tim.launcher.settings.rememberIconApply
 import com.tim.launcher.settings.TabMode
-import com.tim.launcher.settings.DrawerStyle
-import com.tim.launcher.settings.DockPresetRow
 import com.tim.launcher.settings.HomeThemes
 import com.tim.launcher.settings.applyPreset
 import com.tim.launcher.wallpaper.WallStore
@@ -102,14 +92,12 @@ import com.tim.launcher.wallpaper.FoldMode
 import com.tim.launcher.settings.WallpaperPreview
 import com.tim.launcher.settings.UseQuartzWallpaper
 import com.tim.launcher.settings.PresetRow
-import com.tim.launcher.settings.GlassSliders
 import com.tim.launcher.settings.Scope
 import com.tim.launcher.settings.SettingsStore
 import com.tim.launcher.settings.isDefaultHome
 import com.tim.launcher.settings.openHomeSettings
 import com.tim.launcher.settings.toast
 import com.tim.launcher.settings.dockCounts
-import com.tim.launcher.ui.DockSample
 import com.tim.launcher.ui.BodyText
 import com.tim.launcher.ui.Bullet
 import com.tim.launcher.ui.ChoiceCard
@@ -117,7 +105,6 @@ import com.tim.launcher.ui.DevicePreview
 import com.tim.launcher.ui.Dropdown
 import com.tim.launcher.ui.GhostButton
 import com.tim.launcher.ui.GlassPanel
-import com.tim.launcher.ui.PanelColors
 import com.tim.launcher.ui.PrimaryButton
 import com.tim.launcher.ui.Q
 import com.tim.launcher.ui.RowDivider
@@ -126,7 +113,6 @@ import com.tim.launcher.ui.SectionLabel
 import com.tim.launcher.ui.SettingRow
 import com.tim.launcher.ui.SliderRow
 import com.tim.launcher.ui.Stepper
-import com.tim.launcher.ui.SwatchRow
 import com.tim.launcher.ui.Toggle
 import com.tim.launcher.ui.previewLook
 import kotlin.math.roundToInt
@@ -146,7 +132,6 @@ private enum class Step(val title: String, val preview: Boolean = true) {
     COVER_SIDE("Which half should it land on?"),
     COVER_GRID("How many icons on your home screen?"),
     INNER_GRID("How many icons when unfolded?"),
-    DOCK_LENGTH("Which dock style do you prefer?"),
     DOCK_SAME_SIDE("Should the dock stay on the same side folded and unfolded?"),
     DOCK_ICONS("How many icons in your dock?"),
     DOCK_ICONS_UNFOLDED("How many when unfolded?"),
@@ -158,7 +143,6 @@ private enum class Step(val title: String, val preview: Boolean = true) {
     DRAWER_STYLE("Do you want tabs in your app drawer?"),
     DOCK_STYLE("Style your home card"),
     WALLPAPER("Pick a wallpaper", preview = false),
-    COLOR("What's your favorite color, and can we see through it?"),
     ICONS("How should your icons look?"),
     WIDGETS("Let's add a few widgets"),
     DONE("You're all set", preview = false),
@@ -189,9 +173,6 @@ fun SetupWizard(store: SettingsStore, type: DeviceType, onFinish: () -> Unit) {
     }
     var forward by remember { mutableStateOf(true) }
     val foldable = type == DeviceType.FOLDABLE
-    val iconDraft = remember { IconDraft(store) }
-    val iconTab = remember { mutableStateOf(IconSlot.HOME) }
-    val iconApply = rememberIconApply(iconDraft)
     val scope = rememberCoroutineScope()
     var themeBusy by remember { mutableStateOf(false) }
 
@@ -272,15 +253,13 @@ fun SetupWizard(store: SettingsStore, type: DeviceType, onFinish: () -> Unit) {
             val staged = runCatching { withContext(Dispatchers.IO) { HomeThemes.stage(context, theme) } }
                 .onFailure { com.tim.launcher.Diag.log("Theme ${theme.name}: ${it.message}") }.getOrNull()
             applyRecommended(store, type)
-            runCatching { HomeThemes.apply(context, store, iconDraft, theme, staged) }
+            runCatching { HomeThemes.apply(context, store, theme, staged) }
                 .onFailure { com.tim.launcher.Diag.log("Theme ${theme.name}: ${it.message}") }
             themeBusy = false
             path = Path.THEME
             val first = if (foldable) Step.CARRY_OVER else Step.COVER_GRID
-            iconApply.run {
-                forward = true
-                step = first
-            }
+            forward = true
+            step = first
         }
     }
 
@@ -388,8 +367,6 @@ fun SetupWizard(store: SettingsStore, type: DeviceType, onFinish: () -> Unit) {
                     step = s,
                     store = store,
                     type = type,
-                    iconDraft = iconDraft,
-                    iconTab = iconTab,
                     themeIndex = themeIndex,
                     onTheme = { themeIndex = it },
                     onPath = { chosen ->
@@ -445,8 +422,6 @@ private fun ColumnScope.StepContent(
     step: Step,
     store: SettingsStore,
     type: DeviceType,
-    iconDraft: IconDraft,
-    iconTab: androidx.compose.runtime.MutableState<IconSlot>,
     themeIndex: Int,
     onTheme: (Int) -> Unit,
     onPath: (Path) -> Unit,
@@ -561,12 +536,6 @@ private fun ColumnScope.StepContent(
                 onCols = { store.setAt(S.gridCols, Scope.INNER, it) },
                 onRows = { store.setAt(S.gridRows, Scope.INNER, it) },
             )
-        }
-
-        Step.DOCK_LENGTH -> {
-            val len = store[S.dockLength, primary]
-            ChoiceCard("Full width or height", "Edge to edge, like Windows 11", len == DockLength.FULL, gap) { store.set(S.dockLength, primary, DockLength.FULL) }
-            ChoiceCard("Fit to icons", "Only as long as it needs to be", len == DockLength.FIT, gap) { store.set(S.dockLength, primary, DockLength.FIT) }
         }
 
         Step.DOCK_SAME_SIDE -> {
@@ -756,22 +725,6 @@ private fun ColumnScope.StepContent(
             }
         }
 
-        Step.COLOR -> {
-            BodyText("This sets the dock and the app drawer together, so they match.")
-            Spacer(Modifier.height(12.dp))
-            DockSample(store, gap)
-            GlassPanel {
-                // Fill, gradient and pattern moved out of the dock style controls; they only matter with a background
-                if (store[S.dockBackground]) {
-                    DockColorControls(store)
-                } else {
-                    SwatchRow(store[S.panelColor], PanelColors) { store.set(S.panelColor, value = it) }
-                    RowDivider()
-                    GlassSliders(store)
-                }
-            }
-        }
-
         Step.ICONS -> {
             val ctx = remember { SettingsContext(store, type, type.primary, onEditing = {}, go = {}, back = {}) }
             BodyText("One look for the home screen, dock and drawer. Icon packs, borders and folder colors are in Settings › Icons and folders.")
@@ -849,12 +802,11 @@ private fun GridSteppers(cols: Int, rows: Int, maxCols: Int = 8, onCols: (Int) -
     }
 }
 
-/** One-tap setup: rounded glass, bottom dock, cover on the right, swipe up for apps, clock and weather. */
+/** One-tap setup: bottom dock, cover on the right, swipe up for apps, clock and weather. */
 private fun applyRecommended(store: SettingsStore, type: DeviceType) {
     store.linkAll(S.dockPosition, type.screens)
     store.set(S.dockPosition, type.primary, DockPosition.BOTTOM)
     store.set(S.dockSwapped, value = false)
-    store.set(S.dockLength, type.primary, DockLength.FULL)
     store.set(S.carryOver, value = true)
     store.set(S.coverSide, value = CoverSide.RIGHT)
     store.set(S.drawerOpen, value = DrawerOpen.SWIPE)
@@ -863,14 +815,4 @@ private fun applyRecommended(store: SettingsStore, type: DeviceType) {
     store.set(S.drawerView, value = DrawerView.ICONS)
     store.set(S.drawerScroll, value = DrawerScroll.VERTICAL)
     store.set(S.widgets, value = WidgetKind.FLIP.name)
-    applyDefaultForm(store)
-}
-
-private fun applyDefaultForm(store: SettingsStore) {
-    store.set(S.dockBackground, value = true)
-    store.set(S.dockOutline, value = DockOutline.STRAIGHT)
-    store.set(S.dockRadius, value = 28)
-    store.set(S.dockFloating, value = true)
-    store.set(S.dockEdge, value = DockEdge.SOFT)
-    store.set(S.panelBlur, value = 0.6f)
 }

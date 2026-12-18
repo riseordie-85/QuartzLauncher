@@ -68,7 +68,6 @@ import androidx.compose.ui.unit.sp
 import com.tim.launcher.ui.BodyText
 import com.tim.launcher.ui.Bullet
 import com.tim.launcher.ui.DevicePreview
-import com.tim.launcher.ui.DockSample
 import com.tim.launcher.ui.Dropdown
 import com.tim.launcher.ui.GlassPanel
 import com.tim.launcher.ui.LinkState
@@ -421,10 +420,6 @@ fun DockSettings(ctx: SettingsContext) {
                     }
                 }
             }
-            RowDivider()
-            SettingRow("Swap handle", "A small handle that flips the dock to the other side. Stays where you leave it.") {
-                Toggle(store[S.swapHandle]) { store.set(S.swapHandle, value = it) }
-            }
             if (store[S.dockSwapped]) {
                 RowDivider()
                 SettingRow("Dock is swapped", "It's on the opposite side from the position above. Tap to put it back.", onClick = {
@@ -433,161 +428,6 @@ fun DockSettings(ctx: SettingsContext) {
             }
         }
 
-    }
-}
-
-/** The dock screen's two tabs. Remembered while Quartz is open, so search can send you straight to a tab. */
-enum class DockTab(val label: String) {
-    PLACEMENT("Placement"), STYLE("Style");
-
-    companion object {
-        var last = PLACEMENT
-    }
-}
-
-/** The Style tab: shape, then color and glass (shared with the app drawer and folders). */
-@Composable
-private fun ColumnScope.DockStyleSettings(ctx: SettingsContext) {
-    val store = ctx.store
-    val context = LocalContext.current
-    var quartzWallpaper by remember { mutableStateOf(WallCache.isActive(context)) }
-    LifecycleResumeEffect(Unit) {
-        quartzWallpaper = WallCache.isActive(context)
-        onPauseOrDispose { }
-    }
-    val position = store.dockPositionOn(ctx.editing)
-    val vertical = position == DockPosition.LEFT || position == DockPosition.RIGHT
-
-    SectionLabel("Starting points")
-    DockPresetRow(store)
-
-    SectionLabel("Shape")
-    GlassPanel {
-        SettingRow("Background") { Toggle(store[S.dockBackground]) { store.set(S.dockBackground, value = it) } }
-        if (store[S.dockBackground]) DockStyleControls(store, vertical)
-        RowDivider()
-        SettingRow("App names") { Toggle(store[S.labelsDock]) { store.set(S.labelsDock, value = it) } }
-    }
-
-    if (store[S.dockBackground]) {
-        SectionLabel("Color and glass")
-        GlassPanel {
-            DockColorControls(store)
-            if (!quartzWallpaper) {
-                RowDivider()
-                SettingRow("Blur needs the Quartz wallpaper", "Glass blurs the wallpaper Quartz draws", onClick = { ctx.go(Route.WALLPAPER) })
-            }
-        }
-        Text(
-            "The color, see-through and blur are shared with the app drawer and folders, so they all match.",
-            color = Q.TextFaint,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
-        )
-    }
-}
-
-/** Shape, roundness, floating, edge and padding. Shared by settings and setup. */
-@Composable
-fun DockStyleControls(store: SettingsStore, vertical: Boolean = false) {
-    RowDivider()
-    SettingRow("Shape") {
-        Dropdown(store[S.dockOutline], DockOutline.entries, { it.label }) { store.set(S.dockOutline, value = it) }
-    }
-    if (store[S.dockOutline].hasDepth) {
-        val d = store[S.dockDepth]
-        val outline = store[S.dockOutline]
-        SliderRow(if (outline.toothed) "Tooth size" else if (outline.wavy) "Ripple" else "Depth", d, 0f..1f, "${(d * 100).roundToInt()}%") {
-            store.set(S.dockDepth, value = it)
-        }
-    }
-    if (store[S.dockOutline] != DockOutline.FADE) {
-        val r = store[S.dockRadius]
-        SliderRow("Roundness", r.toFloat(), 0f..40f, if (r == 0) "Square" else "$r") { store.set(S.dockRadius, value = it.roundToInt()) }
-    }
-    RowDivider()
-    SettingRow(
-        "Floating",
-        if (store[S.dockFloating]) "Sits a little in from the edge" else "Runs to the screen edge, like a taskbar",
-    ) { Toggle(store[S.dockFloating]) { store.set(S.dockFloating, value = it) } }
-    if (store[S.dockOutline] != DockOutline.FADE) {
-        RowDivider()
-        SettingRow("Edge", "Soft and bright light catch the glass like a lit rim") {
-            Dropdown(store[S.dockEdge], DockEdge.entries, { it.label }) { store.set(S.dockEdge, value = it) }
-        }
-    }
-    // (Shown with Fade too: widget panels and the drawer still use it)
-    RowDivider()
-    StrokeControls(
-        "the dock (and widget panels and the drawer, which match it)",
-        store[S.dockStroke], store[S.dockStrokeColor], store[S.dockStrokeWidth],
-        onStyle = { store.set(S.dockStroke, value = it) },
-        onColor = { store.set(S.dockStrokeColor, value = it) },
-        onWidth = { store.set(S.dockStrokeWidth, value = it) },
-    )
-    RowDivider()
-    val across = store[S.dockPadding]
-    SliderRow(if (vertical) "Padding left and right" else "Padding above and below", across.toFloat(), 0f..16f, if (across == 0) "None" else "$across") {
-        store.set(S.dockPadding, value = it.roundToInt())
-    }
-    val ends = store[S.dockPaddingEnds]
-    SliderRow(if (vertical) "Padding top and bottom" else "Padding left and right", ends.toFloat(), 0f..32f, if (ends == 0) "None" else "$ends") {
-        store.set(S.dockPaddingEnds, value = it.roundToInt())
-    }
-}
-
-/** Color (start of the gradient too), fill, pattern, see-through and blur. Shared by settings and setup. */
-@Composable
-fun DockColorControls(store: SettingsStore) {
-    var open by remember { mutableStateOf<String?>(null) }
-    fun toggle(id: String) { open = if (open == id) null else id }
-    val gradient = store[S.dockFill] == DockFill.GRADIENT
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Text("Fill", color = Q.Text, fontSize = 16.sp, modifier = Modifier.padding(bottom = 10.dp))
-        Segmented(store[S.dockFill], DockFill.entries, { if (it == DockFill.GLASS) "One color" else it.label }) {
-            store.set(S.dockFill, value = it)
-        }
-    }
-    if (gradient) {
-        // Ready-made gradients, matching the wallpaper presets
-        GradientPresetRow(store[S.panelColor], store[S.dockColor2]) { from, to ->
-            store.set(S.panelColor, value = from)
-            store.set(S.dockColor2, value = to)
-        }
-    }
-    RowDivider()
-    // The main color's see-through is the glass's (the same slider as below)
-    ColorEditor(
-        if (gradient) "Gradient from" else "Color", store[S.panelColor], open == "from", { toggle("from") },
-        seeThrough = 1f - store[S.panelOpacity],
-        onSeeThrough = { store.set(S.panelOpacity, value = (1f - it).coerceAtLeast(0.05f)) },
-    ) {
-        store.set(S.panelColor, value = it)
-    }
-    if (gradient) {
-        ColorEditor("Gradient to", store[S.dockColor2], open == "to", { toggle("to") }, alpha = true) { store.set(S.dockColor2, value = it) }
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
-            Text("Direction", color = Q.Text, fontSize = 16.sp, modifier = Modifier.padding(bottom = 10.dp))
-            Segmented(store[S.dockGradientDirection], GradientDirection.entries, { it.label }) {
-                store.set(S.dockGradientDirection, value = it)
-            }
-        }
-        RowDivider()
-    }
-    GlassSliders(store)
-    RowDivider()
-    PatternPicker("Pattern", "Cut into the dock's glass", store[S.dockPattern]) { store.set(S.dockPattern, value = it) }
-    if (store[S.dockPattern] != PatternStyle.NONE) {
-        PatternShadeRow(store[S.dockPattern], store[S.dockPatternDark]) { store.set(S.dockPatternDark, value = it) }
-        val p = store[S.dockPatternStrength]
-        SliderRow("Pattern strength", p, 0.05f..0.6f, "${(p * 100).roundToInt()}%") { store.set(S.dockPatternStrength, value = it) }
-        val size = store[S.dockPatternSize]
-        SliderRow("Pattern size", size, 0f..1f, patternSizeLabel(size)) { store.set(S.dockPatternSize, value = it) }
-        PatternWeightSlider(store[S.dockPattern], store[S.dockPatternWeight]) { store.set(S.dockPatternWeight, value = it) }
-        PatternAnchorRow(store[S.dockPattern], store[S.dockPatternAnchor], "A point of the screen, so they line up with the wallpaper's") {
-            store.set(S.dockPatternAnchor, value = it)
-        }
     }
 }
 
@@ -737,53 +577,6 @@ fun DrawerSettings(ctx: SettingsContext) {
             },
             dismissButton = { TextButton(onClick = { conflict = null }) { Text("Keep it") } },
         )
-    }
-}
-
-// ---- Appearance ----
-
-@Composable
-fun AppearanceSettings(ctx: SettingsContext) {
-    val store = ctx.store
-    val draft = remember { IconDraft(store) }
-    val apply = rememberIconApply(draft)
-    // The icon preview stays at the top while you scroll through the icon settings
-    val iconTab = remember { mutableStateOf(IconSlot.HOME) }
-    DisposableEffect(draft) { onDispose { draft.saveQuietly() } }
-    Box(Modifier.fillMaxSize()) {
-    ScreenScaffold(ctx, pinned = { IconDraftPreview(draft, iconTab.value) }) {
-        ScreenTitle("Icons and badges", "How your app icons look everywhere, and the badges on them")
-
-        IconsSection(ctx, draft, tabState = iconTab, showPreview = false)
-
-        BadgesSection(ctx)
-
-        // The glass behind them is the dock's (and the drawer's and folders'), so it's set there
-        BodyText(
-            "The glass behind folders, the drawer and widgets matches your dock. Change it in Dock › Style.",
-            Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-        )
-        // Room to scroll the last rows out from under the Apply bar
-        if (draft.dirty) Spacer(Modifier.height(72.dp))
-    }
-    IconApplyBar(draft, apply, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars))
-    }
-}
-
-/**
- * See-through and blur, shared by settings and setup. See-through runs 0–100% so 50% sits in the middle; a panel
- * never goes fully invisible (it keeps 5% of its color).
- */
-@Composable
-fun GlassSliders(store: SettingsStore) {
-    val seeThrough = 1f - store[S.panelOpacity]
-    SliderRow("See-through", seeThrough, 0f..1f, "${(seeThrough * 100).roundToInt()}%") {
-        store.set(S.panelOpacity, value = (1f - it).coerceAtLeast(0.05f))
-    }
-    RowDivider()
-    val blur = store[S.panelBlur]
-    SliderRow("Blur", blur, 0f..1f, if (blur < 0.03f) "Off" else "${(blur * 100).roundToInt()}%") {
-        store.set(S.panelBlur, value = it)
     }
 }
 

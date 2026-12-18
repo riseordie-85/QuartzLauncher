@@ -24,6 +24,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.tim.launcher.settings.IconLook
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -101,7 +103,8 @@ fun previewLook(store: SettingsStore, type: DeviceType): PreviewLook {
             cols = cols,
             rows = rows,
             dock = dock,
-            dockLength = store[S.dockLength, scope],
+            // (The card's dock is a pill, as long as its icons)
+            dockLength = DockLength.FIT,
             dockAlign = store[S.dockAlign, scope],
             dockIcons = dockIcons,
             drawerButton = button,
@@ -113,14 +116,17 @@ fun previewLook(store: SettingsStore, type: DeviceType): PreviewLook {
         DeviceType.FOLDABLE -> listOf(look(Scope.COVER, "Cover", 0.63f), look(Scope.INNER, "Unfolded", 1.33f))
         DeviceType.TABLET -> listOf(look(Scope.TABLET, "Tablet", 1.52f))
     }
+    // The card's dock: a pill in its color
+    val card = com.tim.launcher.CardStyle.of(store, com.tim.launcher.WallPalette.current ?: emptyList())
+    val look = store[S.cardIconLook]
     return PreviewLook(
         screens = screens,
-        panelColor = store[S.panelColor],
-        opacity = store[S.panelOpacity],
-        background = store[S.dockBackground],
-        floating = store[S.dockFloating],
-        radius = store[S.dockRadius],
-        iconShape = store[S.iconShape],
+        panelColor = card.dock.toArgb(),
+        opacity = 1f,
+        background = true,
+        floating = true,
+        radius = 40,
+        iconShape = if (look == IconLook.SHAPE || look == IconLook.MINIMAL) store[S.cardIconShape] else IconShape.CIRCLE,
     )
 }
 

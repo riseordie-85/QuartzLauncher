@@ -139,29 +139,32 @@ data class CardStyle(
     val overlayAlpha: Float = 0f,
 ) {
     companion object {
-        fun of(store: SettingsStore, palette: List<Int>): CardStyle {
-            val gradient = store[S.cardGradient]
-            val colors = if (store[S.cardColorsAuto]) {
+        fun of(store: SettingsStore, palette: List<Int>): CardStyle = of(IconRender.saved(store), palette)
+
+        /** The card look from [v]: your saved settings, or a theme's (its preview). */
+        fun of(v: IconRender.Values, palette: List<Int>): CardStyle {
+            val gradient = v.get(S.cardGradient)
+            val colors = if (v.get(S.cardColorsAuto)) {
                 WallPalette.cardColors(palette)
             } else {
-                listOf(store[S.cardColor1], store[S.cardColor2], store[S.cardColor3], store[S.cardColor4])
+                listOf(v.get(S.cardColor1), v.get(S.cardColor2), v.get(S.cardColor3), v.get(S.cardColor4))
             }.map { Color(it) }
-            val secondary = Color(if (store[S.cardSecondaryAuto]) WallPalette.secondary(palette) else store[S.cardSecondary])
+            val secondary = Color(if (v.get(S.cardSecondaryAuto)) WallPalette.secondary(palette) else v.get(S.cardSecondary))
             // The dock is the secondary color unless you pick its own
-            val dock = if (store[S.cardDockAuto]) Color(WallPalette.secondary(palette)) else Color(store[S.cardDockColor])
+            val dock = if (v.get(S.cardDockAuto)) Color(WallPalette.secondary(palette)) else Color(v.get(S.cardDockColor))
             // Text is judged on the colors that are actually showing
             val shown = if (gradient == CardGradient.CORNERS) colors else colors.take(2)
             return CardStyle(
                 colors = colors,
                 gradient = gradient,
-                shadow = store[S.cardShadow],
+                shadow = v.get(S.cardShadow),
                 // A glow in the card's own color, or a plain dark shadow
-                glow = if (store[S.cardShadowStyle] == CardShadowStyle.SHADOW) Color.Black else colors[0],
+                glow = if (v.get(S.cardShadowStyle) == CardShadowStyle.SHADOW) Color.Black else colors[0],
                 dock = dock,
-                dockBorder = if (store[S.cardDockBorder]) Color(store[S.cardDockBorderColor]) else null,
+                dockBorder = if (v.get(S.cardDockBorder)) Color(v.get(S.cardDockBorderColor)) else null,
                 secondary = secondary,
                 // The bar is always there now; an old "Off" shows search
-                topBar = store[S.topBar].let { if (it == TopBar.OFF) TopBar.SEARCH else it },
+                topBar = v.get(S.topBar).let { if (it == TopBar.OFF) TopBar.SEARCH else it },
                 onCard = Ink.on(shown.map { perceived(it) }.average().toFloat()),
                 onDock = Ink.on(perceived(dock)),
             )

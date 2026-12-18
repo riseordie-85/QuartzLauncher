@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.tim.launcher.DockStyle
 import com.tim.launcher.HomeLook
 import com.tim.launcher.Ink
 import com.tim.launcher.LocalHomeLook
@@ -56,7 +55,6 @@ import com.tim.launcher.WidgetKind
 import com.tim.launcher.WidgetView
 import com.tim.launcher.settings.DeviceType
 import com.tim.launcher.settings.DrawerScroll
-import com.tim.launcher.settings.DrawerStyle
 import com.tim.launcher.settings.DrawerView
 import com.tim.launcher.settings.GestureSlot
 import com.tim.launcher.settings.S
@@ -243,60 +241,15 @@ fun ScrollPreview(type: DeviceType, scroll: DrawerScroll) {
     }
 }
 
-/** "How should your app drawer open up?": the home screen, and the drawer opening over it in that style. */
-@Composable
-fun OpenStylePreview(type: DeviceType, style: DrawerStyle) {
-    val loop = rememberInfiniteTransition(label = "open")
-    val t by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(2800, easing = LinearEasing), RepeatMode.Restart), label = "t")
-    // Opens, stays a moment, closes, and the home screen shows a moment
-    val raw = when {
-        t < 0.25f -> t / 0.25f
-        t < 0.65f -> 1f
-        t < 0.85f -> 1f - (t - 0.65f) / 0.2f
-        else -> 0f
-    }
-    val p = raw * raw * (3 - 2 * raw) // eased
-    val cols = if (type == DeviceType.TABLET) 6 else 4
-    MiniScreen(type) {
-        MiniHome(cols)
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val w = maxWidth
-            val h = maxHeight
-            when (style) {
-                DrawerStyle.FULL -> DrawerPanel(
-                    DrawerView.ICONS,
-                    Modifier.width(w).height(h - 34.dp).offset(y = (h - 34.dp) * (1f - p)).alpha(p.coerceAtLeast(0.01f)),
-                    cols = cols,
-                )
-                DrawerStyle.FLOATING -> DrawerPanel(
-                    DrawerView.ICONS,
-                    Modifier.align(Alignment.Center).width(w * 0.72f).height(h * 0.62f)
-                        .graphicsLayer { scaleX = 0.85f + 0.15f * p; scaleY = 0.85f + 0.15f * p; alpha = p },
-                    cols = if (type == DeviceType.TABLET) 5 else 3,
-                )
-                DrawerStyle.SIDE -> DrawerPanel(
-                    DrawerView.LIST,
-                    Modifier.width(w * 0.48f).fillMaxSize().padding(6.dp).offset(x = -(w * 0.5f) * (1f - p)).alpha(p.coerceAtLeast(0.01f)),
-                )
-                DrawerStyle.BOTTOM -> DrawerPanel(
-                    DrawerView.ICONS,
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp).width(w * 0.8f).height(h * 0.5f)
-                        .offset(y = h * 0.6f * (1f - p)).alpha(p.coerceAtLeast(0.01f)),
-                    cols = if (type == DeviceType.TABLET) 5 else 3,
-                )
-            }
-        }
-    }
-}
-
 /**
  * "Let's add a few widgets": your home page as it'll start, with the widget you picked across the top (the middle
  * three columns on a tablet), the tips card and a row of apps along the bottom.
  */
 @Composable
 fun HomeWidgetPreview(store: SettingsStore, type: DeviceType, kind: WidgetKind?) {
-    val panel = Color(store[S.panelColor]).copy(alpha = store[S.panelOpacity].coerceIn(0.05f, 1f))
-    val look = HomeLook(panel = panel, dock = DockStyle.of(store), onPanel = Ink.on(Ink.brightness(panel, 0.3f)))
+    // Widgets sit on panels like the dock: its color, ink and border
+    val card = com.tim.launcher.CardStyle.of(store, com.tim.launcher.WallPalette.current ?: emptyList())
+    val look = HomeLook(panel = card.dock, onPanel = card.onDock)
     val cols = store[S.gridCols, type.primary].coerceAtLeast(3)
     val rows = store[S.gridRows, type.primary].coerceAtLeast(3)
     MiniScreen(type, height = if (type == DeviceType.TABLET) 200.dp else 230.dp) {
@@ -315,7 +268,7 @@ fun HomeWidgetPreview(store: SettingsStore, type: DeviceType, kind: WidgetKind?)
                     Tile(Tiles[c % Tiles.size], minOf(cw, ch) * 0.55f)
                 }
             }
-            CompositionLocalProvider(LocalHomeLook provides look) {
+            CompositionLocalProvider(LocalHomeLook provides look, com.tim.launcher.LocalCardStyle provides card) {
                 val tablet = cols >= 6
                 if (kind != null) {
                     val w = if (tablet) 3 else minOf(kind.w, cols)

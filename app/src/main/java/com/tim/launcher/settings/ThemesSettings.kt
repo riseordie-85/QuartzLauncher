@@ -66,12 +66,9 @@ fun ThemesSettings(ctx: SettingsContext) {
     var confirm by remember { mutableStateOf<HomeTheme?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    // A theme's icons are drawn ahead with the "Styling your icons" popup, as in setup
-    val draft = remember { IconDraft(store) }
-    val iconApply = rememberIconApply(draft)
     DisposableEffect(Unit) { onDispose { lastTheme = index } }
 
-    // While a theme goes on, back waits for it (the "Styling your icons" popup follows straight after)
+    // While a theme goes on, back waits for it
     BackHandler(enabled = busy) {}
 
     fun use(theme: HomeTheme) {
@@ -87,7 +84,7 @@ fun ThemesSettings(ctx: SettingsContext) {
                 null
             }
             val ok = try {
-                HomeThemes.apply(context, store, draft, theme, staged, widget = false)
+                HomeThemes.apply(context, store, theme, staged, widget = false)
                 true
             } catch (e: Exception) {
                 com.tim.launcher.Diag.log("Theme ${theme.name}: ${e.message}")
@@ -98,10 +95,8 @@ fun ThemesSettings(ctx: SettingsContext) {
                 toast(context, "${theme.name} couldn't be used")
                 return@launch
             }
-            iconApply.run {
-                busy = false
-                toast(context, "${theme.name} is on")
-            }
+            busy = false
+            toast(context, "${theme.name} is on")
         }
     }
 
@@ -266,7 +261,7 @@ fun ThemesSettings(ctx: SettingsContext) {
                     if (busy) return@TextButton
                     busy = true
                     scope.launch(NonCancellable) {
-                        // Reading its photo and fonts takes a moment: off the main thread, then its icons drawn ahead
+                        // Reading its photo and fonts takes a moment: off the main thread
                         val result = try {
                             Result.success(ThemeFile.importStaged(context, text))
                         } catch (e: Exception) {
@@ -276,11 +271,8 @@ fun ThemesSettings(ctx: SettingsContext) {
                             busy = false
                             toast(context, "Loading failed: ${it.message}")
                         }.onSuccess { applied ->
-                            draft.discard()
-                            iconApply.run {
-                                busy = false
-                                toast(context, "Theme \"$applied\" is on")
-                            }
+                            busy = false
+                            toast(context, "Theme \"$applied\" is on")
                         }
                     }
                 }) { Text("Use theme") }

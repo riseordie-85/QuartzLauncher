@@ -50,13 +50,7 @@ object ThemeFile {
 
     private val fontKeys: List<Setting<String>> get() = listOf(S.fontHome, S.fontWidgets)
 
-    /**
-     * Version 1's dock and icon values: read only to draw a version 1 theme's preview (the bundled themes until
-     * they're redone), never put in place.
-     */
-    private val legacyKeys: List<Setting<*>> get() = DockPresets.keys + IconPresets.keys + S.iconsMatch + S.iconsDock.look + S.iconsDrawer.look
-
-    private val byId by lazy { (keys + placeKeys + legacyKeys).associateBy { it.id } }
+    private val byId by lazy { (keys + placeKeys).associateBy { it.id } }
 
     /** What [finish] puts in place, by id (so a version 1 file's old values are skipped, not applied). */
     private val appliedIds by lazy { (keys + placeKeys).map { it.id }.toSet() }

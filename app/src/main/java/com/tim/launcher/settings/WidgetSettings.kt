@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tim.launcher.DockStyle
 import com.tim.launcher.HomeLook
 import com.tim.launcher.Ink
 import com.tim.launcher.LocalHomeLook
@@ -177,7 +176,7 @@ fun WidgetSettings(ctx: SettingsContext) {
                 store.set(S.widgetAccent, value = it)
             }
             Text(
-                "The panel behind each widget matches your dock: its glass, gradient, pattern and edge light (Dock › Style).",
+                "The panel behind each widget matches your dock: its color and border (Home card › Dock).",
                 color = Q.TextDim,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 14.dp),
@@ -191,7 +190,7 @@ fun WidgetSettings(ctx: SettingsContext) {
                 SettingRow("Widget font", com.tim.launcher.Fonts.nameOf(store[S.fontWidgets]), onClick = { ctx.go(Route.FONTS) })
             }
             if (!showCards && !showAccent) {
-                BodyText("Its panel matches your dock (Dock › Style).", Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+                BodyText("Its panel matches your dock (Home card › Dock).", Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
             }
         }
 
@@ -316,13 +315,13 @@ private fun Choice(label: String, icon: androidx.compose.ui.graphics.ImageBitmap
     }
 }
 
-/** A widget as it'll look on your home screen, with your glass, dock style and colors. */
+/** A widget as it'll look on your home screen: on a panel like your dock, in its color and with its border. */
 @Composable
 internal fun WidgetPreview(store: SettingsStore, kind: WidgetKind, widget: com.tim.launcher.HomeWidget? = null) {
-    val panelColor = Color(store[S.panelColor])
-    val panel = panelColor.copy(alpha = store[S.panelOpacity].coerceIn(0.05f, 1f))
-    val look = HomeLook(panel = panel, dock = DockStyle.of(store), onPanel = Ink.on(Ink.brightness(panel, 0.3f)))
-    CompositionLocalProvider(LocalHomeLook provides look) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val card = androidx.compose.runtime.remember { com.tim.launcher.CardStyle.of(store, com.tim.launcher.WallPalette.saved(context) ?: emptyList()) }
+    val look = HomeLook(panel = card.dock, onPanel = card.onDock)
+    CompositionLocalProvider(LocalHomeLook provides look, com.tim.launcher.LocalCardStyle provides card) {
         Box(Modifier.fillMaxWidth().height(170.dp).padding(top = 18.dp, bottom = 10.dp), contentAlignment = Alignment.Center) {
             // In about its own shape on the home screen (a 1 × 1 isn't stretched across the screen)
             val ratio = kind.w * 1.5f / kind.h

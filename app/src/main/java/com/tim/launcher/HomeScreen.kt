@@ -58,7 +58,6 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -109,7 +108,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.tim.launcher.settings.IconBackground
 import com.tim.launcher.settings.DockAlign
-import com.tim.launcher.settings.DockLength
 import com.tim.launcher.settings.DockPosition
 import kotlinx.coroutines.flow.drop
 import android.annotation.SuppressLint
@@ -131,9 +129,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.tim.launcher.settings.ButtonEnd
 import com.tim.launcher.settings.ButtonIcon
 import com.tim.launcher.settings.CoverSide
-import com.tim.launcher.settings.DockShape
 import com.tim.launcher.settings.dockPositionOn
-import com.tim.launcher.settings.migrateDockShape
 import com.tim.launcher.settings.DrawerOpen
 import com.tim.launcher.settings.GestureAction
 import com.tim.launcher.settings.GestureSlot
@@ -424,7 +420,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     val prefs = remember { Prefs.get(activity) }
     val drag = remember { DragController() }
     SideEffect { drag.screenWidth = screen.widthPx.toFloat() }
-    val store = remember { SettingsStore.get(activity).also { it.migrateDockShape() } }
+    val store = remember { SettingsStore.get(activity) }
     // Changes made to a widget on its settings page
     val widgetChanges = WidgetBus.changes.size
     LaunchedEffect(widgetChanges) {
@@ -578,19 +574,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         quartzWallpaper = WallCache.isActive(activity)
         onPauseOrDispose { }
     }
-    val blur = store[S.panelBlur]
     val wallGen = WallCache.generation
-    val wall = remember(wallGen, quartzWallpaper, screen.widthPx, screen.heightPx, blur, vm.coverLeft) {
-        if (quartzWallpaper) WallCache.glass(activity, screen.widthPx, screen.heightPx, blur) else null
-    }
-    val glass = wall?.takeIf { it.blurred && blur > 0.02f }
-    val wallBrightness = wall?.brightness ?: 0.3f
-
-    val panelColor = Color(store[S.panelColor])
-    val opacity = store[S.panelOpacity].coerceIn(0.05f, 1f)
-    val panel = panelColor.copy(alpha = opacity)
-    // Without blur the drawer needs to be nearly solid to hide the icons under it; with blur the glass does that
-    val drawerBg = panelColor.copy(alpha = if (glass != null) opacity else maxOf(opacity, 0.85f))
     // ---- The card look (version 2) ----
     // The wallpaper around the card, blurred as much as you chose; its colors give the card's own
     val cardBlur = store[S.cardBlur].amount
@@ -603,6 +587,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         if (quartzWallpaper) WallCache.glass(activity, screen.widthPx, screen.heightPx, 0f)?.takeIf { !it.blurred } else null
     }
     val sharpBitmap = sharp?.bitmap
+    // How bright the wallpaper is, so text on it stays readable
+    val wallBrightness = sharp?.brightness ?: cardGlass?.brightness ?: 0.3f
     var resumes by remember { mutableStateOf(0) }
     LifecycleResumeEffect(Unit) {
         resumes++
@@ -638,18 +624,14 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
 
     val homeLabels = if (quartzWallpaper && wallBrightness > 0.62f) Ink.Dark else Ink.Light
     val look = HomeLook(
-        panel = panel,
-        dock = DockStyle.of(store),
-        swapHandle = store[S.swapHandle] && store.dockPositionOn(scope) != DockPosition.NONE,
+        // Widgets sit on panels like the dock: its color, ink and border
+        panel = card.dock,
         dockIconScale = store[S.dockIconSize],
-        swapDock = { store.set(S.dockSwapped, value = !store[S.dockSwapped]) },
         labelsHome = store[S.labelsHome, scope],
         labelsDock = store[S.labelsDock],
         labelsDrawer = store[S.labelsDrawer],
         iconScale = store[S.iconSize, scope],
-        drawerBg = drawerBg,
-        onPanel = if (!store[S.dockBackground]) homeLabels else Ink.on(Ink.brightness(panel, wallBrightness)),
-        onDrawer = Ink.on(Ink.brightness(drawerBg, if (glass != null) wallBrightness else 0.3f)),
+        onPanel = card.onDock,
         onHome = homeLabels,
         button = if (store[S.drawerOpen] == DrawerOpen.SWIPE) null else store[S.drawerButtonEnd],
         buttonIcon = store[S.drawerButtonIcon],
@@ -662,9 +644,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         innerRows = store[S.gridRows, Scope.INNER],
         // The card has no top dock: it sits at the bottom (and the drawer leaves room for it there)
         dockPosition = store.dockPositionOn(scope).let { if (it == DockPosition.TOP) DockPosition.BOTTOM else it },
-        dockLength = store[S.dockLength, scope],
         dockAlign = store[S.dockAlign, scope],
-        dockIconAlign = store[S.dockIconAlign, scope],
         folderIcon = store[S.folderIcon],
         openFolder = { id, ref -> openFolder = id to ref },
         onSwipePast = { first ->
@@ -710,8 +690,6 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
 
     /** The drawer's settings for this screen (the overlay adds where the dock is; the drawer beside the card doesn't). */
     fun drawerLookFor(paneLook: Boolean = false): DrawerLook = DrawerLook(
-        style = store[S.drawerStyle, scope],
-        size = store[S.drawerSize, scope],
         view = store[S.drawerView],
         scroll = store[S.drawerScroll],
         // (Beside the home card the drawer has half the screen: its columns fit that)
@@ -930,29 +908,18 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     ) {
       // The blurred, tinted wallpaper around the card
       CardBackdrop(backdrop, cardTintColor)
-      CompositionLocalProvider(LocalHomeLook provides look, LocalGlass provides glass, LocalLabelColor provides homeLabels, LocalCardStyle provides card) {
-        // The drawer, and whether it's showing at all (opening, open or closing)
-        val drawerVis = remember { MutableTransitionState(false) }
-        drawerVis.targetState = drawerOpen
-        val drawerShowing = drawerVis.currentState || drawerVis.targetState
-        // A drawer that goes behind the dock: while it's showing, the dock is lifted above it. The same dock is drawn
-        // over the drawer (it doesn't move or fade with it) and the one in the home layout steps aside, so the drawer
-        // slides in underneath and there's only ever one dock to see.
-        val liftDock = drawerShowing && LocalCardStyle.current == null && store[S.drawerBehindDock] && !store[S.drawerHideDock, scope] &&
-            look.dockPosition != DockPosition.NONE && dockRect != Rect.Zero
-
-        // The card look swaps one card for the other: the home card eases back and fades as the drawer card comes up
-        // (it stays fully there while an app is carried out of the drawer onto it)
-        val cardLook = LocalCardStyle.current != null
+      CompositionLocalProvider(LocalHomeLook provides look, LocalLabelColor provides homeLabels, LocalCardStyle provides card) {
+        // The drawer card swaps in for the home card: the home card fades as the drawer card comes up (it stays fully
+        // there while an app is carried out of the drawer onto it)
         val swap = remember { Animatable(0f) }
         // Opening grows the search bar out of the dock; closing shrinks the card into the top bar
         var closing by remember { mutableStateOf(false) }
-        LaunchedEffect(drawerOpen && cardLook, drag.fromDrawer) {
+        LaunchedEffect(drawerOpen, drag.fromDrawer) {
             // An app carried out of the drawer: the home card is back at once, and stays when the drawer then closes
             if (drag.fromDrawer) {
                 swap.snapTo(0f)
             } else {
-                val open = drawerOpen && cardLook
+                val open = drawerOpen
                 closing = !open
                 swap.animateTo(if (open) 1f else 0f, tween(if (open) DRAWER_OPEN_MS else DRAWER_CLOSE_MS, easing = LinearEasing))
             }
@@ -963,7 +930,6 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         // Covered by the drawer or the page overview: the widgets underneath hold still
         CompositionLocalProvider(
             LocalWidgetsPaused provides (drawerOpen || overviewOpen),
-            LocalDockHidden provides liftDock,
             LocalDrawerProgress provides progress,
             LocalDrawerClosing provides isClosing,
         ) {
@@ -972,7 +938,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                 // animation doesn't recompose the home screen every frame)
                 Modifier.fillMaxSize().graphicsLayer {
                     // (closing, it's simply there underneath as the drawer shrinks away)
-                    if (cardLook) alpha = if (closing) 1f else 1f - phase(if (drag.active) 0f else swap.value, 0.4f, 0.05f)
+                    alpha = if (closing) 1f else 1f - phase(if (drag.active) 0f else swap.value, 0.4f, 0.05f)
                 },
             ) {
                 CompositionLocalProvider(LocalCardRegion provides homeRegion) {
@@ -982,7 +948,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         }
 
         // Beside the home card: the drawer card, always open
-        if (twoCards && cardLook) {
+        if (twoCards) {
             CompositionLocalProvider(
                 LocalCardRegion provides drawerRegion,
                 LocalDrawerProgress provides { 1f },
@@ -995,47 +961,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             }
         }
 
-        // The drawer: the card look's own opening, or the older slide up
-        val drawerContent: @Composable () -> Unit = {
-            // The drawer leaves the dock showing (unless you'd rather hide it), so it only covers the rest
-            val density = LocalDensity.current
-            val position = look.dockPosition
-            // (The drawer card takes the home card's whole place, dock and all)
-            val keepDock = !cardLook && !store[S.drawerHideDock, scope] && position != DockPosition.NONE && dockRect != Rect.Zero
-            // The drawer can run under the dock instead of stopping at it; the dock is then drawn again on top
-            val behindDock = keepDock && store[S.drawerBehindDock] && LocalCardStyle.current == null
-            val gap = with(density) {
-                when {
-                    !keepDock || behindDock -> PaddingValues(0.dp)
-                    position == DockPosition.BOTTOM -> PaddingValues(bottom = (screen.heightPx - dockRect.top).coerceAtLeast(0f).toDp())
-                    position == DockPosition.TOP -> PaddingValues(top = dockRect.bottom.coerceAtLeast(0f).toDp())
-                    position == DockPosition.LEFT -> PaddingValues(start = dockRect.right.coerceAtLeast(0f).toDp())
-                    else -> PaddingValues(end = (screen.widthPx - dockRect.left).coerceAtLeast(0f).toDp())
-                }
-            }
-            // Only the screen edges the drawer touches need room for the status and navigation bars
-            val edges = if (!keepDock) {
-                WindowInsetsSides.Horizontal + WindowInsetsSides.Vertical
-            } else {
-                when (position) {
-                    DockPosition.BOTTOM -> WindowInsetsSides.Horizontal + WindowInsetsSides.Top
-                    DockPosition.TOP -> WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
-                    DockPosition.LEFT -> WindowInsetsSides.Vertical + WindowInsetsSides.Right
-                    else -> WindowInsetsSides.Vertical + WindowInsetsSides.Left
-                }
-            }
-            val drawerLook = drawerLookFor().copy(
-                railOnRight = position == DockPosition.LEFT,
-                edges = edges,
-                underDock = if (behindDock) dockRect else null,
-                dockEdge = position,
-            )
-            Box(Modifier.fillMaxSize().padding(gap)) {
-                AppDrawer(vm, drag, drawerLook, startWithSearch = drawerSearch, onClose = { drawerOpen = false })
-            }
-        }
-        if (cardLook && !twoCards) {
-            // There from the moment it starts opening until it has finished closing
+        // The drawer card over the home card: there from the moment it starts opening until it has finished closing
+        if (!twoCards) {
             val shown by remember { derivedStateOf { drawerOpen || swap.value > 0f } }
             if (shown) {
                 // (No dock: the search bar just fades in where it is)
@@ -1045,18 +972,10 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                     LocalDrawerClosing provides isClosing,
                     LocalCardDockRect provides from,
                     LocalCardTopBarRect provides topBarRect,
-                ) { drawerContent() }
+                ) {
+                    AppDrawer(vm, drag, drawerLookFor(), startWithSearch = drawerSearch, onClose = { drawerOpen = false })
+                }
             }
-        } else if (!cardLook) {
-            AnimatedVisibility(
-                visibleState = drawerVis,
-                enter = slideInVertically { it / 3 } + fadeIn(),
-                exit = slideOutVertically { it / 3 } + fadeOut(),
-            ) { drawerContent() }
-        }
-        // The dock over the drawer, exactly where it is on the home screen, and just as usable
-        if (liftDock) {
-            CompositionLocalProvider(LocalDockCopy provides true) { DockOverlay(screen, vm, drag) }
         }
 
         openFolder?.let { (id, ref) ->
@@ -1398,21 +1317,17 @@ private fun expandNotifications(context: Context) {
 
 /** Settings-driven look of the home screen, shared down the tree. */
 data class HomeLook(
+    /** The widgets' panels (the dock's color). */
     val panel: Color = Color.White.copy(alpha = 0.14f),
-    val dock: DockStyle = DockStyle(),
-    val swapHandle: Boolean = false,
     val dockIconScale: Float = 1f,
-    val swapDock: () -> Unit = {},
     /** Where the dock sits on screen, reported by the dock itself. */
     val onDockBounds: (Rect) -> Unit = {},
     val labelsHome: Boolean = true,
     val labelsDock: Boolean = false,
     val labelsDrawer: Boolean = true,
     val iconScale: Float = 1f,
-    val drawerBg: Color = Color(0xEE101018),
-    /** Text and icon color on the dock, the drawer and folders, and on the wallpaper. */
+    /** Text and icon color on the widgets' panels, and on the wallpaper. */
     val onPanel: Color = Color.White,
-    val onDrawer: Color = Color.White,
     val onHome: Color = Color.White,
     val button: ButtonEnd? = null,
     val buttonIcon: ButtonIcon = ButtonIcon.QUARTZ,
@@ -1425,9 +1340,7 @@ data class HomeLook(
     val innerCols: Int = 8,
     val innerRows: Int = 6,
     val dockPosition: DockPosition = DockPosition.BOTTOM,
-    val dockLength: DockLength = DockLength.FULL,
     val dockAlign: DockAlign = DockAlign.END,
-    val dockIconAlign: DockAlign = DockAlign.CENTER,
     val folderIcon: FolderIcon = FolderIcon.GRID2,
     val openFolder: (String, SlotRef) -> Unit = { _, _ -> },
     /** Swiping past the first (true) or last (false) page. */
@@ -1438,12 +1351,6 @@ val LocalHomeLook = compositionLocalOf { HomeLook() }
 
 /** The color of icon labels where they're drawn: white on dark glass and wallpapers, dark on light ones. */
 val LocalLabelColor = compositionLocalOf { Color.White }
-
-/** True inside the dock drawn again over a drawer that goes behind the dock. */
-val LocalDockCopy = staticCompositionLocalOf { false }
-
-/** True while the home layout's dock steps aside for the one drawn over the drawer. */
-val LocalDockHidden = compositionLocalOf { false }
 
 @Composable
 internal fun Cell(
@@ -1460,10 +1367,8 @@ internal fun Cell(
     val haptics = LocalHapticFeedback.current
     val look = LocalHomeLook.current
 
-    // (The dock drawn again over the drawer shares the real dock's places; it mustn't take them away when it goes)
-    val copy = LocalDockCopy.current
     DisposableEffect(ref) {
-        onDispose { if (!copy) drag.bounds.remove(ref) }
+        onDispose { drag.bounds.remove(ref) }
     }
 
     // Slide in from wherever this icon was last drawn, when the icons make room for a drag (or spring back after)
@@ -1629,11 +1534,7 @@ fun StyledIcon(
         else -> last[0] ?: (app.icon to 1f)
     }
     if (drawn != null || s.plain) last[0] = shown
-    // Frosted glass: the blurred wallpaper in the icon's shape, under the drawn icon and its see-through tint
-    // (not behind an icon pack's own picture, which is left exactly as the pack drew it)
-    val frosted = s.background == IconBackground.FROSTED && shown.first !== app.icon && !IconRender.drawnAsIs(app, s)
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        if (frosted) Box(Modifier.matchParentSize().glass(IconRender.outline(s), Color.Transparent))
         Image(shown.first, contentDescription = contentDescription, modifier = Modifier.requiredSize(size * shown.second))
     }
 }

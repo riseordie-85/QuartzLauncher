@@ -220,15 +220,7 @@ internal fun FolderTile(spec: IconRender.Spec, size: Dp, content: @Composable (i
     val ink = IconRender.folderInk(spec)?.let { Color(it) } ?: label
     val inset = IconRender.folderInset(spec)
     val outline = remember(spec.key) { FolderOutline(spec) }
-    // Frosted glass sits under the tile's see-through tint, like the dock
-    if (spec.background == IconBackground.FROSTED) {
-        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-            Box(Modifier.matchParentSize().glass(outline, Color.Transparent))
-            FolderTileFace(size, shown, veil, outline, ink, inset, content)
-        }
-    } else {
-        FolderTileFace(size, shown, veil, outline, ink, inset, content)
-    }
+    FolderTileFace(size, shown, veil, outline, ink, inset, content)
 }
 
 @Composable
@@ -303,7 +295,6 @@ fun FolderOverlay(
     rowDirection: RowDirection,
     onClose: () -> Unit,
 ) {
-    val look = LocalHomeLook.current
     var carried by remember { mutableStateOf(false) }
     val margin = 12.dp
     val reorder = remember(folder.id) { FolderReorder(folder.items) }
@@ -320,9 +311,11 @@ fun FolderOverlay(
             modifier = Modifier.fillMaxSize(),
             content = {
                 val panelMods = Modifier
-                    .glass(RoundedCornerShape(24.dp), look.drawerBg)
+                    // A dark card, like the drawer
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(CardDrawerColor)
                     .pointerInput(Unit) { detectTapGestures { } } // taps inside don't close it
-                CompositionLocalProvider(LocalLabelColor provides look.onDrawer) {
+                CompositionLocalProvider(LocalLabelColor provides Color.White) {
                 when {
                     style == FolderOpen.ROW -> FolderRow(folder, vm, drag, reorder, rowDirection, panelMods, { carried = true }, onClose)
                     else -> FolderPanel(

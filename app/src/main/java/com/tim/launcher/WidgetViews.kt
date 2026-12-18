@@ -68,7 +68,7 @@ import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
-import com.tim.launcher.settings.DockOutline
+import androidx.compose.foundation.border
 import com.tim.launcher.settings.DockPosition
 import com.tim.launcher.settings.S
 import com.tim.launcher.settings.SettingsStore
@@ -236,13 +236,25 @@ internal class Plan(w: Dp, h: Dp, pw: Float, ph: Float) {
     operator fun invoke(v: Float): Dp = (v * s).dp
 }
 
-/** The glass card behind a widget: your dock's glass, color, pattern and edge light, as a rounded panel. */
+/** How round a widget's panel is. */
+internal val WIDGET_RADIUS = 24.dp
+
+/**
+ * The panel behind a widget: a rounded panel like the dock, in its color and with its border (on the home card).
+ * Anything inside is cut to the panel's shape.
+ */
 @Composable
 internal fun WidgetCard(modifier: Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {}) {
     val look = LocalHomeLook.current
-    val style = look.dock.copy(background = true, outline = DockOutline.STRAIGHT, floating = true, radius = look.dock.radius.coerceIn(14, 36))
-    // Anything inside is cut to the card's shape, under its line
-    Box(modifier.dockSurface(style, look.panel, DockPosition.BOTTOM, look.onPanel), content = content)
+    val border = LocalCardStyle.current?.dockBorder
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(WIDGET_RADIUS)
+    Box(
+        modifier
+            .clip(shape)
+            .background(look.panel)
+            .then(if (border != null) Modifier.border(2.dp, border, shape) else Modifier),
+        content = content,
+    )
 }
 
 /** The hours and minutes cards, side by side above the middle of the panel. */

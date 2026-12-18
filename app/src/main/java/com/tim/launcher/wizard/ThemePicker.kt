@@ -35,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.tim.launcher.cardFill
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -52,18 +53,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tim.launcher.AppEntry
-import com.tim.launcher.DockStyle
 import com.tim.launcher.HomeLook
 import com.tim.launcher.IconRender
 import com.tim.launcher.IconSlot
 import com.tim.launcher.Ink
-import com.tim.launcher.LocalGlass
 import com.tim.launcher.LocalHomeLook
 import com.tim.launcher.StyledIcon
 import com.tim.launcher.WidgetView
 import com.tim.launcher.settings.HomeTheme
 import com.tim.launcher.settings.HomeThemes
-import com.tim.launcher.settings.MiniDock
 import com.tim.launcher.settings.S
 import com.tim.launcher.settings.rememberSampleApps
 import com.tim.launcher.ui.Q
@@ -150,16 +148,19 @@ internal fun ThemeCarousel(selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/** The theme's wallpaper at a card's size, and a blurred copy for its glass (none when the theme has no blur). */
-private class ThemeWall(val sharp: Bitmap, val blurred: Bitmap?, val brightness: Float)
+/** The theme's wallpaper at a card's size, a blurred copy for around its card, and the colors it gives the card. */
+private class ThemeWall(val sharp: Bitmap, val blurred: Bitmap?, val palette: List<Int>)
 
-/** One theme as a small home screen: a widget at the top, a row of apps, and the dock. Also Settings › Themes. */
+/**
+ * One theme as a small home screen in the card look: its wallpaper (blurred and tinted around the card), the card in
+ * its colors with the top bar, a widget, a row of apps and the dock. Also Settings › Themes.
+ */
 @Composable
 internal fun ThemeCard(theme: HomeTheme, w: Dp, h: Dp, apps: List<AppEntry>, current: Boolean) {
     val density = LocalDensity.current
     val pxW = with(density) { w.roundToPx() }.coerceAtLeast(1)
     val pxH = with(density) { h.roundToPx() }.coerceAtLeast(1)
-    val blur = theme.look.get(S.panelBlur)
+    val blur = theme.look.get(S.cardBlur).amount
     val cardContext = androidx.compose.ui.platform.LocalContext.current
     val wall by produceState<ThemeWall?>(null, theme, pxW, pxH) {
         value = withContext(Dispatchers.Default) {
@@ -184,29 +185,26 @@ internal fun ThemeCard(theme: HomeTheme, w: Dp, h: Dp, apps: List<AppEntry>, cur
             val blurred = if (blur < 0.03f) null else sharp.copy(Bitmap.Config.ARGB_8888, true).also {
                 WallRenderer.blur(it, (2 + blur * 12).roundToInt())
             }
-            ThemeWall(sharp, blurred, brightness(sharp))
+            ThemeWall(sharp, blurred, runCatching { com.tim.launcher.WallPalette.of(sharp) }.getOrDefault(emptyList()))
         }
     }
-    var at by remember { mutableStateOf(Offset.Zero) }
-    val glass = wall?.blurred?.let { WallCache.Glass(it, pxW, pxH, wall?.brightness ?: 0.3f, blurred = true, left = at.x, top = at.y) }
-    val style = DockStyle.of(theme.look)
-    val panel = Color(theme.look.get(S.panelColor)).copy(alpha = theme.look.get(S.panelOpacity).coerceIn(0.05f, 1f))
+    val card = remember(theme, wall) { com.tim.launcher.CardStyle.of(theme.look, wall?.palette ?: emptyList()) }
+    val tint = com.tim.launcher.cardTint(theme.look.get(S.cardTint), theme.look.get(S.cardTintLevel).amount)
     // The theme's widget font: one of its own (read from the app's copy) or a built-in one
+    val widgetFontId = theme.look.get(S.fontWidgets).let { if (it == com.tim.launcher.Fonts.HOME) theme.look.get(S.fontHome) else it }
     val widgetFont by produceState<androidx.compose.ui.text.font.FontFamily?>(null, theme) {
-        value = withContext(Dispatchers.IO) { com.tim.launcher.Fonts.themeFamily(cardContext, theme.look.get(S.fontWidgets).let { if (it == com.tim.launcher.Fonts.HOME) theme.look.get(S.fontHome) else it }, theme.fontFiles) }
+        value = withContext(Dispatchers.IO) { com.tim.launcher.Fonts.themeFamily(cardContext, widgetFontId, theme.fontFiles) }
     }
-    val look = HomeLook(panel = panel, dock = style, onPanel = Ink.on(Ink.brightness(panel, wall?.brightness ?: 0.3f)))
+    val look = HomeLook(panel = card.dock, onPanel = card.onDock)
     // The theme's icons with your icon pack, which picking a theme keeps
     val context = androidx.compose.ui.platform.LocalContext.current
     val store = remember { com.tim.launcher.settings.SettingsStore.get(context) }
     val pack = store[S.iconPackHome]
-    val force = store[S.iconForceShape]
-    val homeSpec = remember(theme, pack, force) {
+    val homeSpec = remember(theme, pack) {
         val values = object : IconRender.Values {
             @Suppress("UNCHECKED_CAST")
             override fun <T> get(setting: com.tim.launcher.settings.Setting<T>): T = when (setting) {
                 S.iconPackHome -> pack as T
-                S.iconForceShape -> force as T
                 else -> theme.look.get(setting)
             }
             override fun <T> place(own: com.tim.launcher.settings.Setting<T>?, home: com.tim.launcher.settings.Setting<T>): T = get(home)
@@ -216,55 +214,73 @@ internal fun ThemeCard(theme: HomeTheme, w: Dp, h: Dp, apps: List<AppEntry>, cur
     // Sizes from the narrower of the card's width and a phone-shaped share of its height, so a wide tablet card
     // doesn't get giant icons
     val unit = min(w.value, h.value * 0.6f)
-    val icon = (unit * 0.14f).roundToInt()
+    val icon = (unit * 0.13f).roundToInt()
     // Rounder on a big card, less so on a small one, like a real screen's corners
     val shape = RoundedCornerShape((unit * 0.09f).coerceIn(10f, 22f).dp)
+    val inner = RoundedCornerShape((unit * 0.07f).coerceIn(8f, 18f).dp)
 
     Box(
         Modifier
             .size(w, h)
             .clip(shape)
             .border(if (current) 2.dp else 1.dp, if (current) Color.White.copy(alpha = 0.9f) else Q.Edge, shape)
-            .background(Color(0xFF1A1826))
-            .onGloballyPositioned { at = it.positionInWindow() },
+            .background(Color(0xFF1A1826)),
     ) {
-        wall?.let { Image(it.sharp.asImageBitmap(), contentDescription = theme.name, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
-        CompositionLocalProvider(LocalGlass provides glass, LocalHomeLook provides look) {
-            Column(Modifier.fillMaxSize().padding(horizontal = (unit * 0.06f).dp).padding(top = (unit * 0.1f).dp)) {
-                val widgetW = (w.value - unit * 0.12f)
-                WidgetView(
-                    theme.widget,
-                    Modifier.fillMaxWidth().height((minOf(widgetW, unit * 1.2f) * 0.5f).dp),
-                    sample = true,
-                    cardColor = Color(theme.cards),
-                    accentColor = Color(theme.accent),
-                    // (Its font id too, so a built-in one shows at once while a theme's own loads)
-                    fontId = theme.look.get(S.fontWidgets).let { if (it == com.tim.launcher.Fonts.HOME) theme.look.get(S.fontHome) else it },
-                    fontFamily = widgetFont,
-                )
-                Spacer(Modifier.weight(1f))
-                // A row of apps above the dock
-                Row(Modifier.fillMaxWidth().padding(bottom = (icon * 2.4f).dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    repeat(4) { i ->
-                        val app = apps.getOrNull(i + 4)
-                        if (app != null) StyledIcon(app, icon.dp, spec = homeSpec)
-                        else Box(Modifier.size(icon.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.6f)))
+        wall?.let { Image((it.blurred ?: it.sharp).asImageBitmap(), contentDescription = theme.name, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize()) }
+        Box(Modifier.fillMaxSize().background(tint))
+        // The card, in the theme's colors
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding((unit * 0.04f).dp)
+                .clip(inner)
+                .cardFill(card),
+        ) {
+            CompositionLocalProvider(LocalHomeLook provides look, com.tim.launcher.LocalCardStyle provides card) {
+                Column(Modifier.fillMaxSize().padding(horizontal = (unit * 0.04f).dp).padding(top = (unit * 0.04f).dp)) {
+                    // The top bar
+                    Box(Modifier.fillMaxWidth().height((unit * 0.11f).dp).clip(RoundedCornerShape((unit * 0.035f).dp)).background(Color.Black))
+                    Spacer(Modifier.height((unit * 0.05f).dp))
+                    val widgetW = (w.value - unit * 0.16f)
+                    WidgetView(
+                        theme.widget,
+                        Modifier.fillMaxWidth().height((minOf(widgetW, unit * 1.2f) * 0.45f).dp),
+                        sample = true,
+                        cardColor = Color(theme.cards),
+                        accentColor = Color(theme.accent),
+                        // (Its font id too, so a built-in one shows at once while a theme's own loads)
+                        fontId = widgetFontId,
+                        fontFamily = widgetFont,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    // A row of apps above the dock
+                    Row(Modifier.fillMaxWidth().padding(bottom = (unit * 0.06f).dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        repeat(4) { i ->
+                            val app = apps.getOrNull(i + 4)
+                            if (app != null) StyledIcon(app, icon.dp, spec = homeSpec)
+                            else Box(Modifier.size(icon.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.6f)))
+                        }
+                    }
+                    // The dock: a pill in its color
+                    val pill = RoundedCornerShape(50)
+                    Row(
+                        Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(bottom = (unit * 0.05f).dp)
+                            .clip(pill)
+                            .background(card.dock)
+                            .then(card.dockBorder?.let { Modifier.border(1.5.dp, it, pill) } ?: Modifier)
+                            .padding(horizontal = (unit * 0.04f).dp, vertical = (unit * 0.025f).dp),
+                        horizontalArrangement = Arrangement.spacedBy((unit * 0.035f).dp),
+                    ) {
+                        repeat(4) { i ->
+                            val app = apps.getOrNull(i)
+                            if (app != null) StyledIcon(app, icon.dp, spec = homeSpec)
+                            else Box(Modifier.size(icon.dp).clip(CircleShape).background(card.onDock.copy(alpha = 0.6f)))
+                        }
                     }
                 }
             }
-            MiniDock(theme.look, apps, icon = icon, count = 4, spec = homeSpec)
         }
     }
-}
-
-/** How light a picture is overall, 0 dark to 1 light, from a grid of samples. */
-private fun brightness(bmp: Bitmap): Float {
-    var sum = 0f
-    var n = 0
-    for (y in 0 until 8) for (x in 0 until 8) {
-        val c = bmp.getPixel((bmp.width - 1) * x / 7, (bmp.height - 1) * y / 7)
-        sum += (0.299f * (c shr 16 and 0xFF) + 0.587f * (c shr 8 and 0xFF) + 0.114f * (c and 0xFF)) / 255f
-        n++
-    }
-    return sum / n
 }

@@ -65,7 +65,7 @@ object SettingsSearch {
     private val tablet: (SettingsContext) -> Boolean = { it.type == DeviceType.TABLET }
     private val notTablet: (SettingsContext) -> Boolean = { it.type != DeviceType.TABLET }
     private fun place(title: String, words: String = "", shows: (SettingsContext) -> Boolean = { true }) =
-        Item(title, "Dock › Placement", Route.DOCK, words, shows) { DockTab.last = DockTab.PLACEMENT }
+        Item(title, "Dock", Route.DOCK, words, shows)
 
     val items: List<Item> by lazy {
         listOf(
@@ -98,7 +98,6 @@ object SettingsSearch {
 
             // Dock
             place("Dock position", "bottom side left right top where"),
-            place("Swap handle", "fold swap side", fold),
             place("Dock icons", "how many count app names labels"),
 
             // App drawer
@@ -119,7 +118,7 @@ object SettingsSearch {
             Item("Darken", "Wallpaper › Readability", Route.WALLPAPER, "dim readability contrast"),
             Item("Cover screen wallpaper", "Wallpaper › Across both screens", Route.WALLPAPER, "fold separate stretched cover unfolded", fold),
 
-            // Icons and badges
+            // Icons and folders
             Item("Icons and folders", "Settings", Route.ICONS, "appearance look icons"),
             Item("Icon look", "Icons and folders › Icons", Route.ICONS, "shape standard minimal one color monochrome plate secondary"),
             Item("Icon pack", "Icons and folders › Icons", Route.ICONS, "get icon packs themed"),

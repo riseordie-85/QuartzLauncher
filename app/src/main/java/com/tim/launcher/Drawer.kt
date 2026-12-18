@@ -113,7 +113,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tim.launcher.settings.DrawerScroll
 import com.tim.launcher.settings.DrawerSort
-import com.tim.launcher.settings.DrawerStyle
 import com.tim.launcher.settings.DockEdge
 import com.tim.launcher.settings.DrawerView
 import com.tim.launcher.settings.Route
@@ -127,9 +126,6 @@ import java.util.Locale
 
 /** Everything about how the drawer looks and behaves, read from settings. */
 data class DrawerLook(
-    val style: DrawerStyle = DrawerStyle.FULL,
-    /** How much of the screen a floating, side or bottom drawer takes, 0.4–1. */
-    val size: Float = 0.8f,
     val view: DrawerView = DrawerView.ICONS,
     val scroll: DrawerScroll = DrawerScroll.VERTICAL,
     /** 0 means fit as many as the space allows. */
@@ -141,39 +137,20 @@ data class DrawerLook(
     val tabs: TabMode = TabMode.NONE,
     val searchSettings: Boolean = true,
     val searchContacts: Boolean = false,
-    /** Tabs sit on the right (away from a dock on the left). */
-    val railOnRight: Boolean = false,
     /** A strip of letters down the side to slide through (A to Z order, scrolling up and down). */
     val letters: Boolean = true,
     /** Open on the tab and spot you left. */
     val remember: Boolean = false,
-    /** The screen edges this drawer area touches, so only those get system bar padding. */
-    val edges: WindowInsetsSides = WindowInsetsSides.Horizontal + WindowInsetsSides.Vertical,
-    /**
-     * When the drawer goes behind the dock: where the dock is (in the home screen's coordinates) and which edge
-     * it's on. The drawer keeps its search, tabs and letters clear of it; apps scroll under a bottom dock.
-     */
-    val underDock: Rect? = null,
-    val dockEdge: DockPosition = DockPosition.BOTTOM,
 )
 
-/** How much of the drawer panel the dock covers, on each side: what to keep clear (and scroll under). */
-private data class DockCover(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val start: Dp = 0.dp, val end: Dp = 0.dp)
-
-private val LocalDockCover = compositionLocalOf { DockCover() }
-
-private val PanelShape = RoundedCornerShape(28.dp)
-
-/** How big drawer icons are (Settings › Icons and badges › Icon sizes). */
+/** How big drawer icons are (Settings › Icons and folders › Icon sizes). */
 private val LocalDrawerIconScale = staticCompositionLocalOf { 1f }
 
 /** Clamps a size between [min] and [max], even on a screen smaller than [min]. */
-private fun Dp.fit(min: Dp, max: Dp): Dp = coerceIn(minOf(min, max), max)
-
 /**
- * The app drawer. Full screen, a floating box, a side list or a bottom popup. Tabs (yours, or Android's categories)
- * run down a rail on one side, search sits on top, and apps show as a grid, a list or swipeable pages. Long-press an
- * app and drag it out to put it on the home screen or dock.
+ * The app drawer: a card the size and place of the home card (see [CardDrawer]). Tabs (yours, or Android's
+ * categories) and shortcuts run down a rail, search sits on top, and apps show as a grid, a list or swipeable
+ * pages. Long-press an app and drag it out to put it on the home screen or dock.
  */
 @Composable
 fun AppDrawer(
@@ -189,83 +166,8 @@ fun AppDrawer(
     /** Goes up when the drawer beside the home card should clear its search (Home, Back). */
     reset: Int = 0,
 ) {
-    LocalCardStyle.current?.let { card ->
-        CardDrawer(card, vm, drag, look, startWithSearch, onClose, pane, searchRequest, reset)
-        return
-    }
-    val home = LocalHomeLook.current
-    val ink = home.onDrawer
-    // Once an app is picked up, the drawer stays invisible until it closes (no flash on drop)
-    var carried by remember { mutableStateOf(false) }
-    val full = look.style == DrawerStyle.FULL
-
-    CompositionLocalProvider(LocalLabelColor provides ink, LocalIconSlot provides IconSlot.DRAWER, LocalDrawerIconScale provides look.iconScale) {
-        BoxWithConstraints(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = if (carried || drag.fromDrawer) 0f else 1f }
-                // No dimming behind the floating, side and bottom styles; tapping outside still closes them
-                // Keyed on the style, so switching it while open (via the + tab button) doesn't keep the old rule
-                .pointerInput(full) { detectTapGestures { if (!full) onClose() } },
-        ) {
-            val size = look.size.coerceIn(0.4f, 1f)
-            val margin = 12.dp
-            val panel: Modifier = when (look.style) {
-                DrawerStyle.FULL -> Modifier.fillMaxSize()
-                DrawerStyle.FLOATING -> Modifier
-                    .align(Alignment.Center)
-                    .windowInsetsPadding(WindowInsets.systemBars.only(look.edges))
-                    .padding(margin)
-                    .width((maxWidth * size).fit(300.dp, maxWidth))
-                    .height((maxHeight * size).fit(360.dp, maxHeight))
-                DrawerStyle.SIDE -> Modifier
-                    .align(if (look.railOnRight) Alignment.CenterEnd else Alignment.CenterStart)
-                    .windowInsetsPadding(WindowInsets.systemBars.only(look.edges))
-                    .padding(margin)
-                    .width((maxWidth * size * 0.55f).fit(300.dp, maxWidth))
-                    .fillMaxHeight()
-                DrawerStyle.BOTTOM -> Modifier
-                    .align(Alignment.BottomCenter)
-                    .windowInsetsPadding(WindowInsets.systemBars.only(look.edges))
-                    .padding(margin)
-                    .width((maxWidth * size).fit(300.dp, minOf(maxWidth, 760.dp)))
-                    .height((maxHeight * size * 0.85f).fit(320.dp, maxHeight))
-            }
-            // Where the dock overlaps this panel, when the drawer goes behind it
-            val density = LocalDensity.current
-            var cover by remember { mutableStateOf(DockCover()) }
-            val dock = look.underDock
-            Box(
-                panel
-                    .then(
-                        if (dock == null) Modifier else Modifier.onGloballyPositioned { c ->
-                            val p = c.boundsInRoot()
-                            val hit = p.intersect(dock)
-                            cover = if (hit.width <= 0f || hit.height <= 0f) DockCover() else with(density) {
-                                when (look.dockEdge) {
-                                    DockPosition.TOP -> DockCover(top = (dock.bottom - p.top).coerceAtLeast(0f).toDp())
-                                    DockPosition.LEFT -> DockCover(start = (dock.right - p.left).coerceAtLeast(0f).toDp())
-                                    DockPosition.RIGHT -> DockCover(end = (p.right - dock.left).coerceAtLeast(0f).toDp())
-                                    else -> DockCover(bottom = (p.bottom - dock.top).coerceAtLeast(0f).toDp())
-                                }
-                            }
-                        },
-                    )
-                    // The dock's stroke too (a full-screen drawer has no edge of its own to follow)
-                    .strokeOutline(PanelShape, if (home.dock.background && !full) home.dock.stroke else StrokeSpec())
-                    .glass(if (full) RectangleShape else PanelShape, home.drawerBg)
-                    // The same edge light as the dock (none when the dock has no background)
-                    .edgeLight(if (full) RectangleShape else PanelShape, if (home.dock.background) home.dock.edge else DockEdge.NONE, ink)
-                    // Taps inside don't close it, and long-presses don't reach the home screen underneath
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    .then(if (full) Modifier.windowInsetsPadding(WindowInsets.systemBars.only(look.edges)) else Modifier),
-            ) {
-                CompositionLocalProvider(LocalDockCover provides cover) {
-                    DrawerBody(vm, drag, look, ink, full, startWithSearch, onPickUp = { carried = true }, onClose = onClose)
-                }
-            }
-        }
-    }
+    val card = LocalCardStyle.current ?: return
+    CardDrawer(card, vm, drag, look, startWithSearch, onClose, pane, searchRequest, reset)
 }
 
 // ---- The card look ----
@@ -342,9 +244,7 @@ private fun CardDrawer(
         LocalLabelColor provides ink,
         LocalIconSlot provides IconSlot.DRAWER,
         LocalDrawerIconScale provides look.iconScale,
-        LocalGlass provides null,
         LocalDrawerCard provides card,
-        LocalDockCover provides DockCover(),
     ) {
         Box(
             Modifier
@@ -397,7 +297,7 @@ private fun CardDrawer(
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
                 DrawerBody(
-                    vm, drag, look.copy(railOnRight = false), ink, full = false, startWithSearch,
+                    vm, drag, look, ink, startWithSearch,
                     onPickUp = { if (!pane) carried = true }, onClose = onClose, searchRequest = searchRequest,
                     pane = pane, reset = reset,
                 )
@@ -560,7 +460,6 @@ private fun DrawerBody(
     drag: DragController,
     look: DrawerLook,
     ink: Color,
-    full: Boolean,
     startWithSearch: Boolean,
     onPickUp: () -> Unit,
     onClose: () -> Unit,
@@ -590,16 +489,12 @@ private fun DrawerBody(
         DrawerMemory.tab = id
         query = ""
     }
-    val card = LocalDrawerCard.current
-    // Apps pinned under the tabs (ones since uninstalled just don't show); the card shows them even without tabs
-    val shortcuts = if (look.tabs == TabMode.NONE && card == null) emptyList() else DrawerTabs.shortcuts.mapNotNull { vm.apps[it] }
-    val openShortcut: (AppEntry) -> Unit = { app ->
-        vm.launch(app, null)
-        onClose()
-    }
+    val card = LocalDrawerCard.current ?: return
+    // Apps pinned down the side (ones since uninstalled just don't show), with or without tabs
+    val shortcuts = DrawerTabs.shortcuts.mapNotNull { vm.apps[it] }
 
-    // The card: search across the top, then the rail (tabs and shortcuts) beside the apps
-    if (card != null) {
+    // Search across the top, then the rail (tabs and shortcuts) beside the apps
+    run {
         val progress = LocalDrawerProgress.current
         // Beside the home card the drawer stays open: opening an app (or Home, or Back) clears its search, its
         // keyboard and its cursor. (The drawer that closes keeps its words, which melt into the top bar.)
@@ -625,7 +520,7 @@ private fun DrawerBody(
                 if (look.tabs != TabMode.NONE || shortcuts.isNotEmpty()) {
                     TabRail(
                         if (look.tabs == TabMode.NONE) emptyList() else tabs,
-                        tab.id, false, ink, look.tabs == TabMode.CUSTOM, shortcuts, { close(); vm.launch(it, null) }, close, pick,
+                        tab.id, ink, look.tabs == TabMode.CUSTOM, shortcuts, { close(); vm.launch(it, null) }, close, pick,
                     )
                 }
                 // The apps rise in once the tabs are on their way (the letters, inside, have their own ripple)
@@ -638,60 +533,6 @@ private fun DrawerBody(
                 }
             }
         }
-        return
-    }
-
-    // The dock covering part of the drawer (when it goes behind the dock): everything keeps clear of it, except the
-    // apps, which scroll under a bottom dock
-    val under = LocalDockCover.current
-    BoxWithConstraints(Modifier.fillMaxSize().padding(top = under.top, start = under.start, end = under.end)) {
-        val wide = maxWidth >= 560.dp
-        val showTabs = look.tabs != TabMode.NONE
-        Row(Modifier.fillMaxSize()) {
-            if (showTabs && !look.railOnRight) {
-                Box(Modifier.fillMaxHeight().padding(bottom = under.bottom)) {
-                    TabRail(tabs, tab.id, wide, ink, look.tabs == TabMode.CUSTOM, shortcuts, openShortcut, onClose, pick)
-                }
-            }
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                if (full) {
-                    // Drag the handle down (or tap it) to close
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(28.dp)
-                            .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy > 12f) onClose() } }
-                            .clickable { onClose() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(Modifier.width(40.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(ink.copy(alpha = 0.5f)))
-                    }
-                }
-                SearchField(query, ink, startWithSearch, Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { query = it }
-                if (showTabs && !wide && query.isEmpty()) {
-                    Text(
-                        tab.name,
-                        color = ink,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(start = 18.dp, top = 4.dp, bottom = 4.dp),
-                    )
-                }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    if (query.isNotBlank()) {
-                        Box(Modifier.fillMaxSize().padding(bottom = under.bottom)) { SearchResults(vm, drag, look, ink, query, onPickUp, onClose) }
-                    } else {
-                        // Each tab (and view) keeps its own scroll position
-                        key(tab.id, look.view, look.scroll, look.sort, look.dividers) { AppsView(vm, drag, look, ink, tab, onPickUp, onClose) }
-                    }
-                }
-            }
-            if (showTabs && look.railOnRight) {
-                Box(Modifier.fillMaxHeight().padding(bottom = under.bottom)) {
-                    TabRail(tabs, tab.id, wide, ink, look.tabs == TabMode.CUSTOM, shortcuts, openShortcut, onClose, pick)
-                }
-            }
-        }
     }
 }
 
@@ -701,14 +542,13 @@ private fun tabIcon(key: String): ImageVector =
     if (key == "all") Icons.Rounded.Apps else FolderBadges.firstOrNull { it.first == key }?.second ?: Icons.Rounded.Apps
 
 /**
- * The tabs. On wide screens a sidebar with names; on narrow ones a rail of icons (the drawer shows the tab's name as
- * a heading instead). With your own tabs there's a + at the end to make a new one.
+ * The rail down the drawer card's side: your tabs as icons (the chosen one on the secondary color), a + to make a
+ * new one with your own tabs, then your shortcuts. Each slides in from the left in turn as the drawer opens.
  */
 @Composable
 private fun TabRail(
     tabs: List<TabView>,
     selected: String,
-    wide: Boolean,
     ink: Color,
     canAdd: Boolean,
     shortcuts: List<AppEntry>,
@@ -717,59 +557,39 @@ private fun TabRail(
     onSelect: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    // On the card: no shading behind the rail, and the chosen tab sits on the secondary color
-    val card = LocalDrawerCard.current
-    val onSelected = card?.let { Ink.on(kotlin.math.sqrt(it.secondary.luminance())) }
-    // On the card each one slides in from the left in turn as the drawer opens
+    val card = LocalDrawerCard.current ?: return
+    val onSelected = Ink.on(kotlin.math.sqrt(card.secondary.luminance()))
     val progress = LocalDrawerProgress.current
     // (A long rail spreads its turns over the same time, so every item is in place when the drawer is open)
     val count = tabs.size + (if (canAdd) 1 else 0) + shortcuts.size
     val step = minOf(0.045f, 0.4f / count.coerceAtLeast(1))
     val closing = LocalDrawerClosing.current
-    fun slideIn(i: Int) = Modifier.opening(progress, card != null, 0.26f + i * step, 0.3f, fromX = (-72).dp, closing = closing)
+    fun slideIn(i: Int) = Modifier.opening(progress, true, 0.26f + i * step, 0.3f, fromX = (-72).dp, closing = closing)
     Column(
         Modifier
             .fillMaxHeight()
-            .width(if (wide) 176.dp else if (card != null) 68.dp else 60.dp)
-            .background(if (card != null) Color.Transparent else ink.copy(alpha = 0.05f))
+            .width(68.dp)
             .verticalScroll(rememberScrollState())
-            // On the card: the same gap from its edge as the search bar
-            .then(if (card != null) Modifier.padding(start = 12.dp, end = 4.dp) else Modifier.padding(vertical = 12.dp, horizontal = 6.dp)),
-        verticalArrangement = Arrangement.spacedBy(if (card != null) 8.dp else 4.dp),
+            // The same gap from the card's edge as the search bar
+            .padding(start = 12.dp, end = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         tabs.forEachIndexed { i, t ->
             val on = t.id == selected
-            Row(
+            Box(
                 slideIn(i)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (on) card?.secondary ?: ink.copy(alpha = 0.14f) else Color.Transparent)
+                    .background(if (on) card.secondary else Color.Transparent)
                     .clickable { onSelect(t.id) }
-                    .padding(horizontal = if (wide) 12.dp else 0.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (wide) Arrangement.Start else Arrangement.Center,
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    tabIcon(t.icon),
-                    contentDescription = t.name,
-                    tint = if (on && onSelected != null) onSelected else ink.copy(alpha = if (on || card != null) 1f else 0.7f),
-                    modifier = Modifier.size(if (card != null) 26.dp else 22.dp),
-                )
-                if (wide) {
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        t.name,
-                        color = ink.copy(alpha = if (on) 1f else 0.75f),
-                        fontSize = 15.sp,
-                        fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Icon(tabIcon(t.icon), contentDescription = t.name, tint = if (on) onSelected else ink, modifier = Modifier.size(26.dp))
             }
         }
         if (canAdd) {
-            Row(
+            Box(
                 slideIn(tabs.size)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
@@ -777,51 +597,25 @@ private fun TabRail(
                         onClose()
                         SettingsActivity.open(context, route = Route.DRAWER)
                     }
-                    .padding(horizontal = if (wide) 12.dp else 0.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (wide) Arrangement.Start else Arrangement.Center,
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.Rounded.Add,
-                    contentDescription = "Make a tab",
-                    tint = ink.copy(alpha = if (card != null) 1f else 0.6f),
-                    modifier = Modifier.size(if (card != null) 26.dp else 22.dp),
-                )
-                if (wide) {
-                    Spacer(Modifier.width(12.dp))
-                    Text("New tab", color = ink.copy(alpha = 0.6f), fontSize = 15.sp)
-                }
+                Icon(Icons.Rounded.Add, contentDescription = "Make a tab", tint = ink, modifier = Modifier.size(26.dp))
             }
         }
-        // Shortcuts: apps that open straight from here, whichever tab is showing
+        // Shortcuts: apps that open straight from here, whichever tab is showing (after a gap, no line)
         if (shortcuts.isNotEmpty()) {
-            if (card != null) {
-                // The card leaves a gap instead of a line
-                if (tabs.isNotEmpty() || canAdd) Spacer(Modifier.height(28.dp))
-            } else {
-                Box(
-                    Modifier
-                        .padding(horizontal = if (wide) 12.dp else 10.dp, vertical = 6.dp)
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(ink.copy(alpha = 0.14f)),
-                )
-            }
+            if (tabs.isNotEmpty() || canAdd) Spacer(Modifier.height(28.dp))
             shortcuts.forEachIndexed { k, app ->
-                Row(
+                Box(
                     slideIn(tabs.size + 1 + k)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .clickable { onShortcut(app) }
-                        .padding(horizontal = if (wide) 10.dp else 0.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (wide) Arrangement.Start else Arrangement.Center,
+                        .padding(vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    StyledIcon(app, if (card != null) 36.dp else 28.dp, contentDescription = app.label)
-                    if (wide) {
-                        Spacer(Modifier.width(10.dp))
-                        Text(app.label, color = ink.copy(alpha = 0.85f), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                    StyledIcon(app, 36.dp, contentDescription = app.label)
                 }
             }
         }
@@ -829,45 +623,6 @@ private fun TabRail(
 }
 
 // ---- Search ----
-
-@Composable
-private fun SearchField(query: String, ink: Color, focus: Boolean, modifier: Modifier, onChange: (String) -> Unit) {
-    val requester = remember { FocusRequester() }
-    LaunchedEffect(focus) { if (focus) runCatching { requester.requestFocus() } }
-    val keyboard = LocalSoftwareKeyboardController.current
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(CircleShape)
-            .background(ink.copy(alpha = 0.10f))
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Rounded.Search, contentDescription = null, tint = ink.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text("Search", color = ink.copy(alpha = 0.5f), fontSize = 16.sp)
-            BasicTextField(
-                value = query,
-                onValueChange = onChange,
-                singleLine = true,
-                textStyle = TextStyle(color = ink, fontSize = 16.sp),
-                cursorBrush = SolidColor(ink),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                modifier = Modifier.fillMaxWidth().focusRequester(requester),
-            )
-        }
-        if (query.isNotEmpty()) {
-            Icon(
-                Icons.Rounded.Close,
-                contentDescription = "Clear",
-                tint = ink.copy(alpha = 0.7f),
-                modifier = Modifier.size(20.dp).clip(CircleShape).clickable { onChange("") },
-            )
-        }
-    }
-}
 
 @Composable
 private fun SearchResults(
@@ -1043,14 +798,11 @@ private fun AppsView(
         }
     }
     val scope = rememberCoroutineScope()
-    // Room at the end of the list so the last apps can scroll up from under a bottom dock
-    val under = LocalDockCover.current.bottom
+    val under = 0.dp
     // Letters to slide through: only in A to Z order, scrolling up and down
     val starts = remember(list) { letterStarts(list) }
     val vertical = look.view == DrawerView.LIST || look.scroll != DrawerScroll.HORIZONTAL
     val showLetters = look.letters && vertical && look.sort != DrawerSort.INSTALLED && starts.size > 1
-    // On the side away from the tabs
-    val lettersLeft = look.railOnRight && look.tabs != TabMode.NONE
     var scrub by remember { mutableStateOf<Pair<String, Float>?>(null) }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -1058,7 +810,7 @@ private fun AppsView(
         // Read here: inside the Row and Box below, BoxWithConstraints' maxHeight can't be reached without its scope
         val fullHeight = maxHeight
         val letterStrip: @Composable () -> Unit = {
-            Box(Modifier.fillMaxHeight().padding(bottom = under, end = if (LocalDrawerCard.current != null) 4.dp else 0.dp)) { LetterStrip(starts.map { it.first }, ink, onPick = { i, y ->
+            Box(Modifier.fillMaxHeight().padding(end = 4.dp)) { LetterStrip(starts.map { it.first }, ink, onPick = { i, y ->
                 scrub = starts[i].first to y
                 val row = starts[i].second
                 scope.launch {
@@ -1067,7 +819,6 @@ private fun AppsView(
             }, onDone = { scrub = null }) }
         }
         Row(Modifier.fillMaxSize()) {
-            if (showLetters && lettersLeft) letterStrip()
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 when {
                     look.view == DrawerView.LIST -> LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 6.dp + under)) {
@@ -1140,7 +891,7 @@ private fun AppsView(
                     val density = LocalDensity.current
                     Box(
                         Modifier
-                            .align(if (lettersLeft) Alignment.TopStart else Alignment.TopEnd)
+                            .align(Alignment.TopEnd)
                             .offset { IntOffset(0, (y - with(density) { 32.dp.toPx() }).roundToInt().coerceAtLeast(0)) }
                             .padding(horizontal = 14.dp)
                             .size(64.dp)
@@ -1152,7 +903,7 @@ private fun AppsView(
                     }
                 }
             }
-            if (showLetters && !lettersLeft) letterStrip()
+            if (showLetters) letterStrip()
         }
     }
 }

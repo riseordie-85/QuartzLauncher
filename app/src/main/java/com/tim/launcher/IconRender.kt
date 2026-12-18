@@ -47,7 +47,6 @@ import com.tim.launcher.settings.StrokeStyle
 import com.tim.launcher.settings.IconLook
 import com.tim.launcher.settings.SettingsStore
 import com.tim.launcher.settings.Setting
-import com.tim.launcher.settings.orHome
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.abs
@@ -111,7 +110,7 @@ object IconRender {
 
     private class Saved(private val store: SettingsStore) : Values {
         override fun <T> get(setting: Setting<T>): T = store[setting]
-        override fun <T> place(own: Setting<T>?, home: Setting<T>): T = store.orHome(own, home)
+        override fun <T> place(own: Setting<T>?, home: Setting<T>): T = store[home]
     }
 
     fun specFor(store: SettingsStore, slot: IconSlot): Spec = specFor(Saved(store), slot)
