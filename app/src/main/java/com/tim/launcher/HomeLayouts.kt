@@ -344,7 +344,14 @@ private fun DockBar(
 ) {
     // Hidden (but still laid out, so it keeps its place) while its copy shows over a drawer that goes behind it
     val hidden = LocalDockHidden.current && !LocalDockCopy.current
-    val modifier = if (hidden) outer.graphicsLayer { alpha = 0f } else outer
+    // The card's dock lifts off as the drawer opens (it becomes the drawer's search bar)
+    val lifting = LocalCardStyle.current != null
+    val drawerP = LocalDrawerProgress.current
+    val modifier = when {
+        hidden -> outer.graphicsLayer { alpha = 0f }
+        lifting -> outer.graphicsLayer { alpha = 1f - phase(drawerP(), 0f, 0.06f) }
+        else -> outer
+    }
     val look = LocalHomeLook.current
     val fullLength = look.dockLength == DockLength.FULL
     val button = look.button
@@ -381,7 +388,11 @@ private fun DockBar(
     CompositionLocalProvider(LocalLabelColor provides (card?.onDock ?: look.onPanel), LocalIconSlot provides IconSlot.DOCK) {
 
     if (!vertical) {
-        BoxWithConstraints(modifier.fillMaxWidth().onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) }, contentAlignment = Alignment.Center) {
+        // (The card reports its pill's own bounds, which the drawer's search bar grows out of)
+        BoxWithConstraints(
+            modifier.fillMaxWidth().then(if (card == null) Modifier.onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) } else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
             val iconSize = 56.dp * look.dockIconScale
             // The card's pill sits inside the card's margins: its cells are a little narrower, so five fit a phone
             val cellW = if (card != null) maxOf(60.dp, iconSize + 8.dp) else maxOf(72.dp, iconSize + 16.dp)
@@ -392,7 +403,8 @@ private fun DockBar(
             val scrolls = cellW * count + ends * 2 > maxWidth
             val background = surface(depth).then(inner)
             Row(
-                (if (full || scrolls) Modifier.fillMaxWidth() else Modifier)
+                (if (card != null) Modifier.onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) } else Modifier)
+                    .then(if (full || scrolls) Modifier.fillMaxWidth() else Modifier)
                     .then(background)
                     .then(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
                     .padding(horizontal = ends)
@@ -420,7 +432,7 @@ private fun DockBar(
         }
     } else {
         BoxWithConstraints(
-            modifier.fillMaxHeight().onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) },
+            modifier.fillMaxHeight().then(if (card == null) Modifier.onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) } else Modifier),
             contentAlignment = when {
                 full -> Alignment.Center
                 look.dockAlign == DockAlign.START -> Alignment.TopCenter
@@ -436,7 +448,8 @@ private fun DockBar(
             val scrolls = cellH * count + ends * 2 > maxHeight
             val background = surface(depth).then(inner)
             Column(
-                (if (full || scrolls) Modifier.fillMaxHeight() else Modifier)
+                (if (card != null) Modifier.onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) } else Modifier)
+                    .then(if (full || scrolls) Modifier.fillMaxHeight() else Modifier)
                     .then(background)
                     // Padding and wave room widen the dock rather than squeezing the icons
                     .width(cellW + padAcross * 2 + waveRoom + outerRoom)

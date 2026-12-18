@@ -80,6 +80,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -254,6 +257,18 @@ fun AppDrawer(vm: HomeViewModel, drag: DragController, look: DrawerLook, startWi
 
 // ---- The card look ----
 
+/**
+ * A part of the drawer card that comes in as it opens (and goes as it closes): fading in over its own stretch of the
+ * opening, [start] to [start] + [length], while sliding [fromX] / [fromY] into place. Off the card, nothing.
+ */
+private fun Modifier.opening(progress: () -> Float, on: Boolean, start: Float, length: Float, fromX: Dp = 0.dp, fromY: Dp = 0.dp): Modifier =
+    if (!on) this else graphicsLayer {
+        val e = phase(progress(), start, length)
+        alpha = e
+        translationX = fromX.toPx() * (1f - e)
+        translationY = fromY.toPx() * (1f - e)
+    }
+
 /** The drawer card's color: black, like the top bar, so apps read well on any wallpaper. */
 private val CardDrawerColor = Color(0xFF0B0B0F)
 
@@ -271,6 +286,7 @@ private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController,
     // Once an app is picked up, the drawer stays invisible until it closes (no flash on drop)
     var carried by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(CARD_RADIUS)
+    val progress = LocalDrawerProgress.current
     CompositionLocalProvider(
         LocalLabelColor provides ink,
         LocalIconSlot provides IconSlot.DRAWER,
@@ -289,12 +305,21 @@ private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController,
                 .padding(horizontal = 10.dp)
                 .padding(top = 6.dp, bottom = 8.dp),
         ) {
+            // Its shadow comes up with it (the home card's fades with the home card)
+            if (card.shadow) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = phase(progress(), 0f, 0.45f) }
+                        .shadow(30.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow),
+                )
+            }
             Box(
                 Modifier
                     .fillMaxSize()
-                    .then(if (card.shadow) Modifier.shadow(30.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
                     .clip(shape)
-                    .background(CardDrawerColor)
+                    // Turns black over the home card as it opens
+                    .drawBehind { drawRect(CardDrawerColor.copy(alpha = phase(progress(), 0f, 0.45f))) }
                     // Taps inside don't close it, and long-presses don't reach the home screen underneath
                     .pointerInput(Unit) { detectTapGestures { } },
             ) {
@@ -313,12 +338,33 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
     val ink = card.onDock
     val font = labelFont()
     val style = TextStyle(color = ink, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = font)
+    val progress = LocalDrawerProgress.current
+    val dock = LocalCardDockRect.current
+    var mine by remember { mutableStateOf(Rect.Zero) }
     Row(
         modifier
             .fillMaxWidth()
             .height(56.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(card.dock)
+            .onGloballyPositioned { mine = it.boundsInRoot() }
+            // The home card's dock lifts up and becomes this bar: its pill slides from where the dock is, reshaping
+            // into the bar on the way, its border fading
+            .drawBehind {
+                val p = progress()
+                val e = phase(p, 0f, 0.6f)
+                val bar = Rect(Offset.Zero, size)
+                val from = if (dock != Rect.Zero && mine != Rect.Zero) dock.translate(-mine.left, -mine.top) else null
+                val r = if (from != null) androidx.compose.ui.geometry.lerp(from, bar, e) else bar
+                val startRadius = from?.let { minOf(it.width, it.height) / 2f } ?: 18.dp.toPx()
+                val radius = startRadius + (18.dp.toPx() - startRadius) * e
+                val a = if (from != null) phase(p, 0f, 0.04f) else phase(p, 0f, 0.3f)
+                drawRoundRect(card.dock.copy(alpha = a), topLeft = r.topLeft, size = r.size, cornerRadius = CornerRadius(radius))
+                card.dockBorder?.let {
+                    val b = (1f - e) * a
+                    if (b > 0.01f) {
+                        drawRoundRect(it.copy(alpha = it.alpha * b), topLeft = r.topLeft, size = r.size, cornerRadius = CornerRadius(radius), style = Stroke(2.dp.toPx()))
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 // Pulled down far enough, slow or fast: closes once
                 var travel = 0f
@@ -343,7 +389,7 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
             .padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.weight(1f).opening(progress, true, 0.5f, 0.3f, fromX = (-12).dp), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) Text(hint, style = style.copy(color = ink.copy(alpha = 0.7f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value = query,
@@ -361,6 +407,7 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: 
             contentDescription = if (query.isEmpty()) "Search" else "Clear",
             tint = ink,
             modifier = Modifier
+                .opening(progress, true, 0.5f, 0.3f)
                 .size(48.dp)
                 .clip(CircleShape)
                 .clickable {
@@ -437,18 +484,21 @@ private fun DrawerBody(
 
     // The card: search across the top, then the rail (tabs and shortcuts) beside the apps
     if (card != null) {
+        val progress = LocalDrawerProgress.current
         Column(Modifier.fillMaxSize()) {
             // The search says which tab you're in (the rail only shows icons)
             val hint = if (tab.id == "all") "Search" else "Search ${tab.name}"
             CardSearchBar(query, card, startWithSearch, hint, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp), onClose) { query = it }
-            Row(Modifier.weight(1f).fillMaxWidth()) {
+            // The same gap at the bottom as around the search bar
+            Row(Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp)) {
                 if (look.tabs != TabMode.NONE || shortcuts.isNotEmpty()) {
                     TabRail(
                         if (look.tabs == TabMode.NONE) emptyList() else tabs,
                         tab.id, false, ink, look.tabs == TabMode.CUSTOM, shortcuts, openShortcut, onClose, pick,
                     )
                 }
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                // The apps rise in once the tabs are on their way (the letters, inside, have their own ripple)
+                Box(Modifier.weight(1f).fillMaxHeight().opening(progress, true, 0.38f, 0.45f, fromY = 28.dp)) {
                     if (query.isNotBlank()) {
                         SearchResults(vm, drag, look, ink, query, onPickUp, onClose)
                     } else {
@@ -539,19 +589,23 @@ private fun TabRail(
     // On the card: no shading behind the rail, and the chosen tab sits on the secondary color
     val card = LocalDrawerCard.current
     val onSelected = card?.let { Ink.on(kotlin.math.sqrt(it.secondary.luminance())) }
+    // On the card each one slides in from the left in turn as the drawer opens
+    val progress = LocalDrawerProgress.current
+    fun slideIn(i: Int) = Modifier.opening(progress, card != null, 0.26f + i * 0.045f, 0.3f, fromX = (-72).dp)
     Column(
         Modifier
             .fillMaxHeight()
-            .width(if (wide) 176.dp else if (card != null) 64.dp else 60.dp)
+            .width(if (wide) 176.dp else if (card != null) 68.dp else 60.dp)
             .background(if (card != null) Color.Transparent else ink.copy(alpha = 0.05f))
             .verticalScroll(rememberScrollState())
-            .padding(vertical = if (card != null) 4.dp else 12.dp, horizontal = 6.dp),
+            // On the card: the same gap from its edge as the search bar
+            .then(if (card != null) Modifier.padding(start = 12.dp, end = 4.dp) else Modifier.padding(vertical = 12.dp, horizontal = 6.dp)),
         verticalArrangement = Arrangement.spacedBy(if (card != null) 8.dp else 4.dp),
     ) {
-        tabs.forEach { t ->
+        tabs.forEachIndexed { i, t ->
             val on = t.id == selected
             Row(
-                Modifier
+                slideIn(i)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(if (on) card?.secondary ?: ink.copy(alpha = 0.14f) else Color.Transparent)
@@ -581,7 +635,7 @@ private fun TabRail(
         }
         if (canAdd) {
             Row(
-                Modifier
+                slideIn(tabs.size)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .clickable {
@@ -618,9 +672,9 @@ private fun TabRail(
                         .background(ink.copy(alpha = 0.14f)),
                 )
             }
-            shortcuts.forEach { app ->
+            shortcuts.forEachIndexed { k, app ->
                 Row(
-                    Modifier
+                    slideIn(tabs.size + 1 + k)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .clickable { onShortcut(app) }
@@ -869,7 +923,7 @@ private fun AppsView(
         // Read here: inside the Row and Box below, BoxWithConstraints' maxHeight can't be reached without its scope
         val fullHeight = maxHeight
         val letterStrip: @Composable () -> Unit = {
-            Box(Modifier.fillMaxHeight().padding(bottom = under)) { LetterStrip(starts.map { it.first }, ink, onPick = { i, y ->
+            Box(Modifier.fillMaxHeight().padding(bottom = under, end = if (LocalDrawerCard.current != null) 4.dp else 0.dp)) { LetterStrip(starts.map { it.first }, ink, onPick = { i, y ->
                 scrub = starts[i].first to y
                 val row = starts[i].second
                 scope.launch {
@@ -1002,6 +1056,7 @@ private fun LetterStrip(letters: List<String>, ink: Color, onPick: (Int, Float) 
     val tick = rememberLetterTick()
     // On the drawer card the letters are bold and bright
     val bold = LocalDrawerCard.current != null
+    val progress = LocalDrawerProgress.current
     // ...and the one under your finger takes the secondary color
     val accent = LocalDrawerCard.current?.secondary
     var active by remember { mutableStateOf<Int?>(null) }
@@ -1050,7 +1105,14 @@ private fun LetterStrip(letters: List<String>, ink: Color, onPick: (Int, Float) 
         Column(Modifier.fillMaxSize()) {
             letters.forEachIndexed { i, letter ->
                 val on = i == active
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // On the card the letters ripple in from the right, top to bottom
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .opening(progress, bold, 0.42f + i * (0.3f / letters.size.coerceAtLeast(1)), 0.22f, fromX = 36.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         letter,
                         color = if (on && accent != null) accent else ink.copy(alpha = if (on || bold) 1f else 0.6f),

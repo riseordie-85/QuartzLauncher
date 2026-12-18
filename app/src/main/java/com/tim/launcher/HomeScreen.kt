@@ -59,6 +59,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.DisposableEffect
@@ -861,37 +862,34 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         val swap = remember { Animatable(0f) }
         LaunchedEffect(drawerOpen && cardLook, drag.fromDrawer) {
             // An app carried out of the drawer: the home card is back at once, and stays when the drawer then closes
-            if (drag.fromDrawer) swap.snapTo(0f) else swap.animateTo(if (drawerOpen && cardLook) 1f else 0f, tween(CARD_SWAP_MS))
+            if (drag.fromDrawer) {
+                swap.snapTo(0f)
+            } else {
+                val open = drawerOpen && cardLook
+                swap.animateTo(if (open) 1f else 0f, tween(if (open) DRAWER_OPEN_MS else DRAWER_CLOSE_MS, easing = LinearEasing))
+            }
         }
+        val progress: () -> Float = remember { { swap.value } }
 
         // Covered by the drawer or the page overview: the widgets underneath hold still
-        CompositionLocalProvider(LocalWidgetsPaused provides (drawerOpen || overviewOpen), LocalDockHidden provides liftDock) {
+        CompositionLocalProvider(
+            LocalWidgetsPaused provides (drawerOpen || overviewOpen),
+            LocalDockHidden provides liftDock,
+            LocalDrawerProgress provides progress,
+        ) {
             Box(
-                // (Read while drawing, so the animation doesn't recompose the home screen every frame)
+                // The home card fades as the drawer card turns black over it (read while drawing, so the animation
+                // doesn't recompose the home screen every frame)
                 Modifier.fillMaxSize().graphicsLayer {
-                    val away = if (drag.active) 0f else swap.value
-                    alpha = 1f - away
-                    scaleX = 1f - 0.05f * away
-                    scaleY = 1f - 0.05f * away
+                    if (cardLook) alpha = 1f - phase(if (drag.active) 0f else swap.value, 0f, 0.45f)
                 },
             ) {
                 HomeLayout(screen, vm, drag, showHint = false)
             }
         }
 
-        AnimatedVisibility(
-            visibleState = drawerVis,
-            enter = if (cardLook) {
-                fadeIn(tween(CARD_SWAP_MS)) + scaleIn(tween(CARD_SWAP_MS), initialScale = 1.05f)
-            } else {
-                slideInVertically { it / 3 } + fadeIn()
-            },
-            exit = if (cardLook) {
-                fadeOut(tween(CARD_SWAP_MS)) + scaleOut(tween(CARD_SWAP_MS), targetScale = 1.05f)
-            } else {
-                slideOutVertically { it / 3 } + fadeOut()
-            },
-        ) {
+        // The drawer: the card look's own opening, or the older slide up
+        val drawerContent: @Composable () -> Unit = {
             // The drawer leaves the dock showing (unless you'd rather hide it), so it only covers the rest
             val density = LocalDensity.current
             val position = look.dockPosition
@@ -942,6 +940,19 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             Box(Modifier.fillMaxSize().padding(gap)) {
                 AppDrawer(vm, drag, drawerLook, startWithSearch = drawerSearch, onClose = { drawerOpen = false })
             }
+        }
+        if (cardLook) {
+            // There from the moment it starts opening until it has finished closing
+            val shown by remember { derivedStateOf { drawerOpen || swap.value > 0f } }
+            if (shown) {
+                CompositionLocalProvider(LocalDrawerProgress provides progress, LocalCardDockRect provides dockRect) { drawerContent() }
+            }
+        } else {
+            AnimatedVisibility(
+                visibleState = drawerVis,
+                enter = slideInVertically { it / 3 } + fadeIn(),
+                exit = slideOutVertically { it / 3 } + fadeOut(),
+            ) { drawerContent() }
         }
         // The dock over the drawer, exactly where it is on the home screen, and just as usable
         if (liftDock) {

@@ -30,6 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -66,8 +68,24 @@ import kotlin.math.sqrt
 /** How rounded the home card is. */
 val CARD_RADIUS = 28.dp
 
-/** How long the home and drawer cards take to swap. */
-const val CARD_SWAP_MS = 260
+/** How long opening and closing the drawer card take, from first move to the last letter settling. */
+const val DRAWER_OPEN_MS = 640
+const val DRAWER_CLOSE_MS = 440
+
+/**
+ * How far the drawer card has opened, 0 (shut) to 1 (open), read while drawing so nothing recomposes as it moves.
+ * Each part of the opening takes its own stretch of it: the dock lifts and becomes the search bar, the card turns
+ * black, the tabs slide in from the left one after another, the apps rise in, and the letters ripple in from the
+ * right. Closing plays it backwards.
+ */
+val LocalDrawerProgress = staticCompositionLocalOf<() -> Float> { { 0f } }
+
+/** Where the home card's dock is on screen (the search bar grows out of it). */
+val LocalCardDockRect = staticCompositionLocalOf { Rect.Zero }
+
+/** One part's own 0–1 within the opening: starting at [start], over [length] of it, eased. */
+fun phase(p: Float, start: Float, length: Float): Float =
+    FastOutSlowInEasing.transform(((p - start) / length).coerceIn(0f, 1f))
 
 /** The card look for this screen, worked out from the settings and the wallpaper. Null: the old look. */
 @Immutable
