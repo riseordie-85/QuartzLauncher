@@ -463,6 +463,9 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         Posture.TABLET -> store[S.cardSplitTablet]
         else -> false
     }
+    // Read live by gestures: the home screen's swipe handlers start once and keep the first `run` they were given,
+    // so a plain value would stay whatever it was then (side by side, even after folding to the cover screen)
+    val twoCardsNow by rememberUpdatedState(twoCards)
     val board = if (screen.posture == Posture.UNFOLDED && !carryOver && !twoCards) Board.INNER else Board.MAIN
     val innerPagesSetting = store[S.innerPages]
     // Switched before anything below reads the layout, so the first frame already shows the right one
@@ -555,7 +558,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         when (action) {
             GestureAction.NONE -> Unit
             GestureAction.APP_DRAWER, GestureAction.SEARCH -> when {
-                twoCards -> searchRequest++
+                twoCardsNow -> searchRequest++
                 else -> {
                     drawerSearch = action == GestureAction.SEARCH
                     drawerOpen = true
