@@ -241,7 +241,7 @@ internal fun <T> LabeledSegmented(title: String, selected: T, options: List<T>, 
 
 /** A small home screen in the card look, shaped like this screen: the tinted wallpaper, the card, top bar and dock. */
 @Composable
-private fun CardPreview(store: SettingsStore, palette: List<Int>, modifier: Modifier = Modifier) {
+internal fun CardPreview(store: SettingsStore, palette: List<Int>, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val config = LocalConfiguration.current
     val aspect = (config.screenWidthDp.toFloat() / config.screenHeightDp.coerceAtLeast(1)).coerceIn(0.4f, 1.6f)

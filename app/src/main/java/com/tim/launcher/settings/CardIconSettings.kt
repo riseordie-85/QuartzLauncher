@@ -215,7 +215,7 @@ fun CardIconSettings(ctx: SettingsContext) {
 
 /** A piece of the card with a few of your apps and a folder on it, and the dock below, in the look as it's set. */
 @Composable
-private fun IconsOnCardPreview(store: SettingsStore, palette: List<Int>, modifier: Modifier = Modifier) {
+internal fun IconsOnCardPreview(store: SettingsStore, palette: List<Int>, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val apps by produceState(emptyList<AppEntry>()) { value = withContext(Dispatchers.IO) { sampleApps(context, 6) } }
     val card = CardStyle.of(store, palette)

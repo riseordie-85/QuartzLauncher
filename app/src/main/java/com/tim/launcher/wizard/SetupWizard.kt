@@ -31,6 +31,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import com.tim.launcher.WallPalette
+import com.tim.launcher.settings.IconLook
+import com.tim.launcher.settings.TopBar
+import com.tim.launcher.settings.CardGradient
+import com.tim.launcher.settings.Level
+import com.tim.launcher.settings.CardTint
+import com.tim.launcher.settings.LabeledSegmented
+import com.tim.launcher.settings.IconsOnCardPreview
+import com.tim.launcher.settings.CardPreview
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -145,11 +155,11 @@ private enum class Step(val title: String, val preview: Boolean = true) {
     DRAWER_BUTTON("Where should the apps button go?"),
     DRAWER_VIEW("How should your apps appear?"),
     DRAWER_ICONS("How should the app list scroll?"),
-    DRAWER_STYLE("How should your app drawer open up?"),
-    DOCK_STYLE("Style your dock"),
+    DRAWER_STYLE("Do you want tabs in your app drawer?"),
+    DOCK_STYLE("Style your home card"),
     WALLPAPER("Pick a wallpaper", preview = false),
     COLOR("What's your favorite color, and can we see through it?"),
-    ICONS("You can style your icons"),
+    ICONS("How should your icons look?"),
     WIDGETS("Let's add a few widgets"),
     DONE("You're all set", preview = false),
 }
@@ -207,7 +217,6 @@ fun SetupWizard(store: SettingsStore, type: DeviceType, onFinish: () -> Unit) {
             add(Step.COVER_GRID)
             if (foldable && !store[S.carryOver]) add(Step.INNER_GRID)
             if (store[S.dockPosition, type.primary] != DockPosition.NONE) {
-                add(Step.DOCK_LENGTH)
                 if (foldable) add(Step.DOCK_SAME_SIDE)
                 add(Step.DOCK_ICONS)
                 if (foldable && store[S.dockIcons, type.primary] != 0) add(Step.DOCK_ICONS_UNFOLDED)
@@ -218,9 +227,9 @@ fun SetupWizard(store: SettingsStore, type: DeviceType, onFinish: () -> Unit) {
             add(Step.DRAWER_VIEW)
             if (store[S.drawerView] == DrawerView.ICONS) add(Step.DRAWER_ICONS)
             add(Step.DRAWER_STYLE)
-            // From scratch walks through the look too
-            add(Step.DOCK_STYLE)
+            // From scratch walks through the look too: the wallpaper first, since the card takes its colors from it
             add(Step.WALLPAPER)
+            add(Step.DOCK_STYLE)
             add(Step.ICONS)
             add(Step.WIDGETS)
         }
@@ -303,6 +312,21 @@ fun SetupWizard(store: SettingsStore, type: DeviceType, onFinish: () -> Unit) {
     }
 
     val tall = LocalConfiguration.current.screenHeightDp > LocalConfiguration.current.screenWidthDp
+    // The wallpaper's colors, for the card and icon previews (worked out again once the wallpaper changes)
+    val wallGen = WallCache.generation
+    val wallColors by produceState(WallPalette.saved(context) ?: emptyList(), wallGen) {
+        val made = withContext(Dispatchers.Default) {
+            runCatching {
+                val dm = context.resources.displayMetrics
+                val sharp = if (WallCache.isActive(context)) WallCache.glass(context, dm.widthPixels, dm.heightPixels, 0f)?.takeIf { !it.blurred } else null
+                sharp?.bitmap?.let { WallPalette.of(it) } ?: WallPalette.ofSystem(context)
+            }.getOrNull()
+        }
+        if (made != null) {
+            value = made
+            WallPalette.save(context, made)
+        }
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -325,12 +349,11 @@ fun SetupWizard(store: SettingsStore, type: DeviceType, onFinish: () -> Unit) {
 
         // Pinned above the questions: a picture of what this step changes, kept in view while you scroll
         when (step) {
-            Step.DOCK_STYLE -> DockSample(store, Modifier.padding(top = 8.dp, bottom = 12.dp))
-            Step.ICONS -> Box(Modifier.widthIn(max = 640.dp).padding(bottom = 8.dp)) { IconDraftPreview(iconDraft, iconTab.value) }
+            Step.DOCK_STYLE -> CardPreview(store, wallColors, Modifier.widthIn(max = 640.dp).padding(top = 8.dp, bottom = 12.dp))
+            Step.ICONS -> IconsOnCardPreview(store, wallColors, Modifier.widthIn(max = 640.dp).padding(top = 8.dp, bottom = 8.dp))
             Step.DRAWER_SWIPE -> SwipePreview(type, GestureSlotsForDrawer.firstOrNull { store[S.gesture(it)] == GestureAction.APP_DRAWER })
             Step.DRAWER_VIEW -> DrawerViewPreview(type, store[S.drawerView])
             Step.DRAWER_ICONS -> ScrollPreview(type, store[S.drawerScroll])
-            Step.DRAWER_STYLE -> OpenStylePreview(type, store[S.drawerStyle, type.primary])
             Step.WIDGETS -> HomeWidgetPreview(store, type, WidgetKind.forSetup.firstOrNull { it.name == store[S.widgets] })
             else -> if (step.preview) {
                 DevicePreview(
@@ -394,10 +417,6 @@ fun SetupWizard(store: SettingsStore, type: DeviceType, onFinish: () -> Unit) {
                 Step.PATH -> PrimaryButton("Use ${HomeThemes.all(context).let { it[themeIndex.coerceIn(0, it.lastIndex)].name }}") { useTheme() }
                 Step.DONE -> PrimaryButton("Go home") { finish() }
                 Step.WELCOME -> PrimaryButton("Let's go") { next() }
-                // Icon changes get applied (with the progress popup) on the way to the next step
-                Step.ICONS -> PrimaryButton(if (iconDraft.dirty) "Apply and next" else "Next") {
-                    if (iconDraft.dirty) iconApply.run { next() } else next()
-                }
                 else -> PrimaryButton("Next") { next() }
             }
         }
@@ -488,7 +507,8 @@ private fun ColumnScope.StepContent(
 
         Step.DOCK_POSITION -> {
             val current = store[S.dockPosition, primary]
-            DockPosition.entries.forEach { p ->
+            // (The card has its top bar at the top, so no top dock)
+            (DockPosition.entries - DockPosition.TOP).forEach { p ->
                 ChoiceCard(p.label, null, current == p, gap) {
                     store.linkAll(S.dockPosition, type.screens)
                     store.set(S.dockPosition, primary, p)
@@ -673,16 +693,8 @@ private fun ColumnScope.StepContent(
         }
 
         Step.DRAWER_STYLE -> {
-            val style = store[S.drawerStyle, primary]
-            fun pick(s: DrawerStyle) {
-                store.linkAll(S.drawerStyle, type.screens)
-                store.set(S.drawerStyle, primary, s)
-            }
-            ChoiceCard("Full screen", "Covers the home screen, with your dock still showing", style == DrawerStyle.FULL, gap) { pick(DrawerStyle.FULL) }
-            ChoiceCard("Floating box", "A rounded panel in the middle", style == DrawerStyle.FLOATING, gap) { pick(DrawerStyle.FLOATING) }
-            ChoiceCard("Side list", "A tall panel down one side", style == DrawerStyle.SIDE, gap) { pick(DrawerStyle.SIDE) }
-            ChoiceCard("Bottom popup", "Rises from the bottom, like a Start menu", style == DrawerStyle.BOTTOM, gap) { pick(DrawerStyle.BOTTOM) }
-            Text("Tabs", color = Q.Text, fontSize = 16.sp, modifier = Modifier.padding(top = 12.dp, bottom = 10.dp))
+            BodyText("Your apps open on a card the size of your home card. Tabs go down its side.")
+            Spacer(Modifier.height(12.dp))
             Segmented(store[S.drawerTabMode], TabMode.entries, { it.label }, gap) { store.set(S.drawerTabMode, value = it) }
             BodyText(
                 when (store[S.drawerTabMode]) {
@@ -694,22 +706,24 @@ private fun ColumnScope.StepContent(
         }
 
         Step.DOCK_STYLE -> {
-            // The same choices as Settings › Dock › Style: shape, edge light, then color and glass
-            BodyText("Start from one of these, then change anything you like. Color and glass are shared by the dock and the app drawer, so they match.")
-            Spacer(Modifier.height(8.dp))
-            DockPresetRow(store)
+            // A few of Settings › Home card's choices; the rest (your own colors) are there
+            BodyText("Your home screen sits on a card in your wallpaper's colors. More (your own colors, the dock's color) is in Settings › Home card.")
             Spacer(Modifier.height(12.dp))
-            val on = store[S.dockBackground]
-            ChoiceCard("Glass", "A frosted panel behind your dock icons", on, gap) { store.set(S.dockBackground, value = true) }
-            ChoiceCard("No background", "Icons float on the wallpaper", !on, gap) { store.set(S.dockBackground, value = false) }
-            if (on) {
-                GlassPanel(gap) { DockStyleControls(store) }
-                GlassPanel(gap) { DockColorControls(store) }
-            } else {
-                GlassPanel(gap) {
-                    SwatchRow(store[S.panelColor], PanelColors) { store.set(S.panelColor, value = it) }
-                    RowDivider()
-                    GlassSliders(store)
+            GlassPanel(gap) {
+                LabeledSegmented("Around the card", store[S.cardTint], CardTint.entries, { it.label }) { store.set(S.cardTint, value = it) }
+                RowDivider()
+                LabeledSegmented("Blur", store[S.cardBlur], Level.entries, { it.label }) { store.set(S.cardBlur, value = it) }
+                RowDivider()
+                LabeledSegmented("Blend", store[S.cardGradient], CardGradient.entries, { it.label }) { store.set(S.cardGradient, value = it) }
+                RowDivider()
+                SettingRow("Drop shadow") { Toggle(store[S.cardShadow]) { store.set(S.cardShadow, value = it) } }
+                RowDivider()
+                SettingRow("Dock border") { Toggle(store[S.cardDockBorder]) { store.set(S.cardDockBorder, value = it) } }
+                RowDivider()
+                SettingRow("Top bar shows") {
+                    Dropdown(store[S.topBar].let { if (it == TopBar.OFF) TopBar.SEARCH else it }, TopBar.entries - TopBar.OFF - TopBar.WORDS - TopBar.WORDS_SEARCH, { it.label }) {
+                        store.set(S.topBar, value = it)
+                    }
                 }
             }
         }
@@ -758,10 +772,28 @@ private fun ColumnScope.StepContent(
 
         Step.ICONS -> {
             val ctx = remember { SettingsContext(store, type, type.primary, onEditing = {}, go = {}, back = {}) }
-            BodyText("Icon packs, a shape, and one-color or plated icons. \"Match everywhere\" keeps the dock, home screen and drawer the same.")
-            // Going back keeps changes you haven't applied
-            DisposableEffect(iconDraft) { onDispose { iconDraft.saveQuietly() } }
-            IconsSection(ctx, iconDraft, tabState = iconTab, showPreview = false)
+            BodyText("One look for the home screen, dock and drawer. Icon packs, borders and folder colors are in Settings › Icons and folders.")
+            Spacer(Modifier.height(12.dp))
+            val look = store[S.cardIconLook]
+            listOf(
+                IconLook.STANDARD to "Each icon as its app drew it",
+                IconLook.SHAPE to "Every icon cut to one shape",
+                IconLook.MINIMAL to "One color, on a plate in your card's second color",
+            ).forEach { (l, about) ->
+                ChoiceCard(l.label, about, look == l, gap) { store.set(S.cardIconLook, value = l) }
+            }
+            if (look == IconLook.SHAPE || look == IconLook.MINIMAL) {
+                GlassPanel(gap) {
+                    SettingRow("Shape") {
+                        Dropdown(store[S.cardIconShape].let { if (it == IconShape.SYSTEM) IconShape.SQUIRCLE else it }, IconShape.entries - IconShape.SYSTEM, { it.label }) {
+                            store.set(S.cardIconShape, value = it)
+                        }
+                    }
+                }
+            }
+            GlassPanel(gap) {
+                SettingRow("Border", "Around every icon and folder") { Toggle(store[S.cardIconBorder]) { store.set(S.cardIconBorder, value = it) } }
+            }
             BadgesSection(ctx)
         }
 
