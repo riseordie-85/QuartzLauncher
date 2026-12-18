@@ -858,16 +858,21 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         // The card look swaps one card for the other: the home card eases back and fades as the drawer card comes up
         // (it stays fully there while an app is carried out of the drawer onto it)
         val cardLook = LocalCardStyle.current != null
-        val swap by animateFloatAsState(if (drawerOpen && cardLook) 1f else 0f, tween(CARD_SWAP_MS), label = "cardSwap")
-        val homeAway = if (drag.active) 0f else swap
+        val swap = remember { Animatable(0f) }
+        LaunchedEffect(drawerOpen && cardLook, drag.fromDrawer) {
+            // An app carried out of the drawer: the home card is back at once, and stays when the drawer then closes
+            if (drag.fromDrawer) swap.snapTo(0f) else swap.animateTo(if (drawerOpen && cardLook) 1f else 0f, tween(CARD_SWAP_MS))
+        }
 
         // Covered by the drawer or the page overview: the widgets underneath hold still
         CompositionLocalProvider(LocalWidgetsPaused provides (drawerOpen || overviewOpen), LocalDockHidden provides liftDock) {
             Box(
+                // (Read while drawing, so the animation doesn't recompose the home screen every frame)
                 Modifier.fillMaxSize().graphicsLayer {
-                    alpha = 1f - homeAway
-                    scaleX = 1f - 0.05f * homeAway
-                    scaleY = 1f - 0.05f * homeAway
+                    val away = if (drag.active) 0f else swap.value
+                    alpha = 1f - away
+                    scaleX = 1f - 0.05f * away
+                    scaleY = 1f - 0.05f * away
                 },
             ) {
                 HomeLayout(screen, vm, drag, showHint = false)

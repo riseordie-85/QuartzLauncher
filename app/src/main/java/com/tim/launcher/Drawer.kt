@@ -283,6 +283,8 @@ private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController,
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = if (carried || drag.fromDrawer) 0f else 1f }
+                // A tap around the card closes it; nothing around it reaches the home screen underneath
+                .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }, onLongPress = { }, onDoubleTap = { }) }
                 .windowInsetsPadding(WindowInsets.systemBars)
                 .padding(horizontal = 10.dp)
                 .padding(top = 6.dp, bottom = 8.dp),
@@ -304,7 +306,7 @@ private fun CardDrawer(card: CardStyle, vm: HomeViewModel, drag: DragController,
 
 /** The drawer card's search: a bar in the dock's color. Drag it down to close the drawer. */
 @Composable
-private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, modifier: Modifier, onClose: () -> Unit, onChange: (String) -> Unit) {
+private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, hint: String, modifier: Modifier, onClose: () -> Unit, onChange: (String) -> Unit) {
     val requester = remember { FocusRequester() }
     LaunchedEffect(focus) { if (focus) runCatching { requester.requestFocus() } }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -317,16 +319,32 @@ private fun CardSearchBar(query: String, card: CardStyle, focus: Boolean, modifi
             .height(56.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(card.dock)
-            .pointerInput(Unit) { detectVerticalDragGestures { _, dy -> if (dy > 14f) onClose() } }
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                runCatching { requester.requestFocus() }
-                keyboard?.show()
+            .pointerInput(Unit) {
+                // Pulled down far enough, slow or fast: closes once
+                var travel = 0f
+                var closed = false
+                detectVerticalDragGestures(
+                    onDragStart = { travel = 0f; closed = false },
+                    onVerticalDrag = { _, dy ->
+                        travel += dy
+                        if (!closed && travel > 40.dp.toPx()) {
+                            closed = true
+                            onClose()
+                        }
+                    },
+                )
+            }
+            .pointerInput(Unit) {
+                detectTapGestures {
+                    runCatching { requester.requestFocus() }
+                    keyboard?.show()
+                }
             }
             .padding(start = 20.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) Text("Search", style = style)
+            if (query.isEmpty()) Text(hint, style = style.copy(color = ink.copy(alpha = 0.7f)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value = query,
                 onValueChange = onChange,
@@ -420,7 +438,9 @@ private fun DrawerBody(
     // The card: search across the top, then the rail (tabs and shortcuts) beside the apps
     if (card != null) {
         Column(Modifier.fillMaxSize()) {
-            CardSearchBar(query, card, startWithSearch, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp), onClose) { query = it }
+            // The search says which tab you're in (the rail only shows icons)
+            val hint = if (tab.id == "all") "Search" else "Search ${tab.name}"
+            CardSearchBar(query, card, startWithSearch, hint, Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 10.dp), onClose) { query = it }
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 if (look.tabs != TabMode.NONE || shortcuts.isNotEmpty()) {
                     TabRail(
@@ -572,7 +592,12 @@ private fun TabRail(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = if (wide) Arrangement.Start else Arrangement.Center,
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Make a tab", tint = ink.copy(alpha = 0.6f), modifier = Modifier.size(22.dp))
+                Icon(
+                    Icons.Rounded.Add,
+                    contentDescription = "Make a tab",
+                    tint = ink.copy(alpha = if (card != null) 1f else 0.6f),
+                    modifier = Modifier.size(if (card != null) 26.dp else 22.dp),
+                )
                 if (wide) {
                     Spacer(Modifier.width(12.dp))
                     Text("New tab", color = ink.copy(alpha = 0.6f), fontSize = 15.sp)
@@ -977,6 +1002,8 @@ private fun LetterStrip(letters: List<String>, ink: Color, onPick: (Int, Float) 
     val tick = rememberLetterTick()
     // On the drawer card the letters are bold and bright
     val bold = LocalDrawerCard.current != null
+    // ...and the one under your finger takes the secondary color
+    val accent = LocalDrawerCard.current?.secondary
     var active by remember { mutableStateOf<Int?>(null) }
     val pick by rememberUpdatedState(onPick)
     val done by rememberUpdatedState(onDone)
@@ -1026,7 +1053,7 @@ private fun LetterStrip(letters: List<String>, ink: Color, onPick: (Int, Float) 
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
                         letter,
-                        color = ink.copy(alpha = if (on || bold) 1f else 0.6f),
+                        color = if (on && accent != null) accent else ink.copy(alpha = if (on || bold) 1f else 0.6f),
                         fontSize = font,
                         lineHeight = font,
                         fontWeight = if (on || bold) FontWeight.Bold else FontWeight.Medium,

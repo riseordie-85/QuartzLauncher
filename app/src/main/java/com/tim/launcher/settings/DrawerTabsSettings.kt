@@ -159,7 +159,8 @@ fun DrawerTabsSection(ctx: SettingsContext) {
         )
     }
 
-    if (store[S.drawerTabMode] != TabMode.NONE) DrawerShortcutsSection()
+    // (The drawer card shows its shortcuts down the side even without tabs)
+    DrawerShortcutsSection()
 
     if (naming) {
         var name by remember { mutableStateOf("") }
@@ -284,7 +285,7 @@ private fun DrawerShortcutsSection() {
             }
         }
         RowDivider()
-        NavRow("Add a shortcut", "Pick an app to pin under the tabs", Icons.Rounded.Add) { picking = true }
+        NavRow("Add a shortcut", "Pick an app to pin down the side of the drawer", Icons.Rounded.Add) { picking = true }
     }
 
     if (picking) {
