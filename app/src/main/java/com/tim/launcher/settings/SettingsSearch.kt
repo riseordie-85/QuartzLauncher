@@ -79,6 +79,16 @@ object SettingsSearch {
             Item("Save your look as a theme", "Themes", Route.THEMES, "export theme file share"),
             Item("Load a theme", "Themes", Route.THEMES, "import theme file"),
 
+            // Home card
+            Item("Home card", "Settings", Route.CARD, "card look background around"),
+            Item("Card colors", "Home card", Route.CARD, "gradient linear radial corners from the wallpaper palette"),
+            Item("Background blur", "Home card › Around the card", Route.CARD, "blur wallpaper behind the card"),
+            Item("Tint", "Home card › Around the card", Route.CARD, "dark light dim wallpaper behind the card"),
+            Item("Drop shadow", "Home card › Around the card", Route.CARD, "shadow under the card"),
+            Item("Dock color and border", "Home card › Dock", Route.CARD, "dock color outline border"),
+            Item("Secondary color", "Home card", Route.CARD, "minimal icons selected tab"),
+            Item("Top bar", "Home card", Route.CARD, "search weather bar header"),
+
             // Home screen
             Item("Columns", "Home screen › Grid", Route.HOME, "grid size layout width"),
             Item("Rows", "Home screen › Grid", Route.HOME, "grid size layout height"),

@@ -1,0 +1,205 @@
+package com.tim.launcher.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tim.launcher.CardBackdrop
+import com.tim.launcher.CardStyle
+import com.tim.launcher.WallPalette
+import com.tim.launcher.cardFill
+import com.tim.launcher.cardTint
+import com.tim.launcher.ui.Dropdown
+import com.tim.launcher.ui.GlassPanel
+import com.tim.launcher.ui.Q
+import com.tim.launcher.ui.RowDivider
+import com.tim.launcher.ui.ScreenTitle
+import com.tim.launcher.ui.SectionLabel
+import com.tim.launcher.ui.Segmented
+import com.tim.launcher.ui.SettingRow
+import com.tim.launcher.ui.Toggle
+import com.tim.launcher.wallpaper.WallCache
+
+/**
+ * Settings › Home card: the card your home screen sits on, the wallpaper around it, the dock and the top bar. Colors
+ * come from the wallpaper until you turn that off; then they start from what the wallpaper gave, to change from there.
+ */
+@Composable
+fun CardSettings(ctx: SettingsContext) {
+    val store = ctx.store
+    val context = LocalContext.current
+    val palette = remember(WallCache.generation) { WallPalette.saved(context) } ?: emptyList()
+    var open by remember { mutableStateOf<String?>(null) }
+    fun toggle(id: String) {
+        open = if (open == id) null else id
+    }
+    val p = WallPalette.padded(palette)
+
+    ScreenScaffold(ctx, pinned = {
+        ScreenTitle("Home card", "The card your home screen sits on, the wallpaper around it, and the dock")
+        CardPreview(store, palette, Modifier.padding(top = 14.dp, bottom = 6.dp))
+    }) {
+        SectionLabel("Around the card")
+        GlassPanel {
+            LabeledSegmented("Tint", store[S.cardTint], CardTint.entries, { it.label }) { store.set(S.cardTint, value = it) }
+            RowDivider()
+            LabeledSegmented("How much tint", store[S.cardTintLevel], Level.entries, { it.label }) { store.set(S.cardTintLevel, value = it) }
+            RowDivider()
+            LabeledSegmented("Blur", store[S.cardBlur], Level.entries, { it.label }) { store.set(S.cardBlur, value = it) }
+            RowDivider()
+            SettingRow("Drop shadow", "A soft shadow under the card") { Toggle(store[S.cardShadow]) { store.set(S.cardShadow, value = it) } }
+        }
+
+        SectionLabel("Card colors")
+        GlassPanel {
+            val auto = store[S.cardColorsAuto]
+            SettingRow("From the wallpaper", "Turn off to pick your own, starting from these") {
+                Toggle(auto) {
+                    if (!it) {
+                        // Start from what the wallpaper gave, so nothing jumps
+                        store.set(S.cardColor1, value = p[0])
+                        store.set(S.cardColor2, value = p[2])
+                        store.set(S.cardColor3, value = p[3])
+                        store.set(S.cardColor4, value = WallPalette.shade(p[0]))
+                    }
+                    store.set(S.cardColorsAuto, value = it)
+                }
+            }
+            RowDivider()
+            val gradient = store[S.cardGradient]
+            LabeledSegmented("Blend", gradient, CardGradient.entries, { it.label }) { store.set(S.cardGradient, value = it) }
+            if (!auto) {
+                val names = when (gradient) {
+                    CardGradient.LINEAR -> listOf("Start", "End")
+                    CardGradient.RADIAL -> listOf("Center", "Edge")
+                    CardGradient.CORNERS -> listOf("Top left", "Top right", "Bottom left", "Bottom right")
+                }
+                val settings = listOf(S.cardColor1, S.cardColor2, S.cardColor3, S.cardColor4)
+                names.forEachIndexed { i, name ->
+                    ColorEditor(name, store[settings[i]], open == "card$i", { toggle("card$i") }) { store.set(settings[i], value = it) }
+                }
+            }
+        }
+
+        SectionLabel("Dock")
+        GlassPanel {
+            val auto = store[S.cardDockAuto]
+            SettingRow("Color from the wallpaper", "Its second main color") {
+                Toggle(auto) {
+                    if (!it) store.set(S.cardDockColor, value = p[1])
+                    store.set(S.cardDockAuto, value = it)
+                }
+            }
+            if (!auto) ColorEditor("Dock color", store[S.cardDockColor], open == "dock", { toggle("dock") }) { store.set(S.cardDockColor, value = it) }
+            RowDivider()
+            SettingRow("Border") { Toggle(store[S.cardDockBorder]) { store.set(S.cardDockBorder, value = it) } }
+            if (store[S.cardDockBorder]) {
+                ColorEditor("Border color", store[S.cardDockBorderColor], open == "border", { toggle("border") }) {
+                    store.set(S.cardDockBorderColor, value = it)
+                }
+            }
+        }
+
+        SectionLabel("Secondary color")
+        GlassPanel {
+            val auto = store[S.cardSecondaryAuto]
+            SettingRow("From the wallpaper", "Behind minimal icons, and the drawer's chosen tab") {
+                Toggle(auto) {
+                    if (!it) store.set(S.cardSecondary, value = p[1])
+                    store.set(S.cardSecondaryAuto, value = it)
+                }
+            }
+            if (!auto) ColorEditor("Secondary color", store[S.cardSecondary], open == "secondary", { toggle("secondary") }) { store.set(S.cardSecondary, value = it) }
+        }
+
+        SectionLabel("Top bar")
+        GlassPanel {
+            SettingRow("Across the top of the card", "Stays put like the dock, on every page") {
+                Dropdown(store[S.topBar], TopBar.entries, { it.label }) { store.set(S.topBar, value = it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> LabeledSegmented(title: String, selected: T, options: List<T>, label: (T) -> String, onSelect: (T) -> Unit) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Text(title, color = Q.Text, fontSize = 16.sp, modifier = Modifier.padding(bottom = 10.dp))
+        Segmented(selected, options, label, onSelect = onSelect)
+    }
+}
+
+/** A small home screen in the card look, shaped like this screen: the tinted wallpaper, the card, top bar and dock. */
+@Composable
+private fun CardPreview(store: SettingsStore, palette: List<Int>, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val aspect = (config.screenWidthDp.toFloat() / config.screenHeightDp.coerceAtLeast(1)).coerceIn(0.4f, 1.6f)
+    val blur = store[S.cardBlur].amount
+    val gen = WallCache.generation
+    val dm = context.resources.displayMetrics
+    val glass = remember(gen, blur) {
+        if (WallCache.isActive(context)) WallCache.glass(context, dm.widthPixels, dm.heightPixels, blur) else null
+    }
+    val card = CardStyle.of(store, palette)
+    val tint = cardTint(store[S.cardTint], store[S.cardTintLevel].amount)
+    Box(modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxHeight().aspectRatio(aspect).clip(RoundedCornerShape(16.dp)).background(Color(0xFF15141C))) {
+            CardBackdrop(glass, tint)
+            val shape = RoundedCornerShape(14.dp)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 6.dp, vertical = 10.dp)
+                    .then(if (card.shadow) Modifier.shadow(8.dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
+                    .clip(shape)
+                    .cardFill(card),
+            ) {
+                Column(Modifier.fillMaxSize().padding(6.dp)) {
+                    if (card.topBar != TopBar.OFF) {
+                        Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(5.dp)).background(Color.Black))
+                    }
+                    Box(Modifier.weight(1f))
+                    Row(
+                        Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(bottom = 2.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(card.dock)
+                            .then(card.dockBorder?.let { Modifier.border(1.dp, it, RoundedCornerShape(50)) } ?: Modifier)
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        repeat(4) { Box(Modifier.size(12.dp).clip(CircleShape).background(card.onDock.copy(alpha = 0.85f))) }
+                    }
+                }
+            }
+        }
+    }
+}

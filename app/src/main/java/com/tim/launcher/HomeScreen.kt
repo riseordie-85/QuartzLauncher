@@ -157,6 +157,9 @@ import com.tim.launcher.weather.Weather
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 
@@ -502,7 +505,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     }
 
     // Weather for weather widgets: only while one is on your pages and the home screen is showing, every half hour
-    val needsWeather = vm.widgets.values.any { it.kind.weather }
+    val needsWeather = vm.widgets.values.any { it.kind.weather } || store[S.topBar].weather
     val weatherScope = rememberCoroutineScope()
     LifecycleResumeEffect(needsWeather) {
         val job = if (needsWeather) {
@@ -560,6 +563,29 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     val panel = panelColor.copy(alpha = opacity)
     // Without blur the drawer needs to be nearly solid to hide the icons under it; with blur the glass does that
     val drawerBg = panelColor.copy(alpha = if (glass != null) opacity else maxOf(opacity, 0.85f))
+    // ---- The card look (version 2) ----
+    // The wallpaper around the card, blurred as much as you chose; its colors give the card's own
+    val cardBlur = store[S.cardBlur].amount
+    val cardGlass = remember(wallGen, quartzWallpaper, screen.widthPx, screen.heightPx, cardBlur, vm.coverLeft) {
+        if (quartzWallpaper) WallCache.glass(activity, screen.widthPx, screen.heightPx, cardBlur) else null
+    }
+    val cardBitmap = cardGlass?.bitmap
+    val savedPalette = remember { WallPalette.saved(activity) }
+    val palette by produceState(savedPalette, cardBitmap, quartzWallpaper, wallGen) {
+        val made = withContext(Dispatchers.Default) {
+            runCatching { cardBitmap?.let { WallPalette.of(it) } ?: WallPalette.ofSystem(activity) }.getOrNull()
+        }
+        if (made != null) {
+            value = made
+            WallPalette.save(activity, made)
+        }
+    }
+    val cardTintColor = cardTint(store[S.cardTint], store[S.cardTintLevel].amount)
+    val card = CardStyle.of(store, palette ?: emptyList())
+    // What shows around the card: Quartz's blurred copy of the wallpaper (or the wallpaper itself, unblurred), tinted
+    val backdrop = cardGlass?.takeIf { it.blurred && cardBlur > 0f }
+    val aroundCard = Ink.brightness(cardTintColor, cardGlass?.brightness ?: wallBrightness)
+
     val homeLabels = if (quartzWallpaper && wallBrightness > 0.62f) Ink.Dark else Ink.Light
     val look = HomeLook(
         panel = panel,
@@ -581,6 +607,10 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             drawerSearch = false
             drawerOpen = true
         },
+        openSearch = {
+            drawerSearch = true
+            drawerOpen = true
+        },
         onDockBounds = { dockRect = it },
         carryOver = carryOver,
         innerCols = store[S.gridCols, Scope.INNER],
@@ -597,7 +627,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     )
     // Status and navigation bar icons follow what's behind them: dark on light glass or wallpaper
     val view = LocalView.current
-    val darkBars = (if (drawerOpen) look.onDrawer else homeLabels) == Ink.Dark
+    val darkBars = (if (drawerOpen) look.onDrawer else Ink.on(aroundCard)) == Ink.Dark
     SideEffect {
         WindowCompat.getInsetsController(activity.window, view).apply {
             isAppearanceLightStatusBars = darkBars
@@ -798,7 +828,9 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                 )
             },
     ) {
-      CompositionLocalProvider(LocalHomeLook provides look, LocalGlass provides glass, LocalLabelColor provides homeLabels) {
+      // The blurred, tinted wallpaper around the card
+      CardBackdrop(backdrop, cardTintColor)
+      CompositionLocalProvider(LocalHomeLook provides look, LocalGlass provides glass, LocalLabelColor provides homeLabels, LocalCardStyle provides card) {
         // The drawer, and whether it's showing at all (opening, open or closing)
         val drawerVis = remember { MutableTransitionState(false) }
         drawerVis.targetState = drawerOpen
@@ -806,7 +838,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         // A drawer that goes behind the dock: while it's showing, the dock is lifted above it. The same dock is drawn
         // over the drawer (it doesn't move or fade with it) and the one in the home layout steps aside, so the drawer
         // slides in underneath and there's only ever one dock to see.
-        val liftDock = drawerShowing && store[S.drawerBehindDock] && !store[S.drawerHideDock, scope] &&
+        val liftDock = drawerShowing && LocalCardStyle.current == null && store[S.drawerBehindDock] && !store[S.drawerHideDock, scope] &&
             look.dockPosition != DockPosition.NONE && dockRect != Rect.Zero
 
         // Covered by the drawer or the page overview: the widgets underneath hold still
@@ -1229,6 +1261,8 @@ data class HomeLook(
     val button: ButtonEnd? = null,
     val buttonIcon: ButtonIcon = ButtonIcon.QUARTZ,
     val openDrawer: () -> Unit = {},
+    /** Opens the drawer ready to type (the top bar's search). */
+    val openSearch: () -> Unit = {},
     val carryOver: Boolean = true,
     val innerCols: Int = 8,
     val innerRows: Int = 6,

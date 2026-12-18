@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.CropPortrait
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material3.AlertDialog
 import kotlinx.coroutines.launch
@@ -218,6 +219,8 @@ fun MainSettings(ctx: SettingsContext) {
         SectionLabel("Look")
         GlassPanel {
             NavRow("Themes", "Ready-made looks, and saving or loading your own", Icons.Rounded.Style) { ctx.go(Route.THEMES) }
+            RowDivider()
+            NavRow("Home card", "Card colors, blur and tint, the dock, the top bar", Icons.Rounded.CropPortrait) { ctx.go(Route.CARD) }
             RowDivider()
             NavRow("Wallpaper", "Gradients, colors, photos, patterns", Icons.Rounded.Wallpaper) { ctx.go(Route.WALLPAPER) }
             RowDivider()

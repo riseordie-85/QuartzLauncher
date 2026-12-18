@@ -61,6 +61,9 @@ dependencies {
     // Fold state and hinge position
     implementation("androidx.window:window:1.3.0")
 
+    // The card look's colors, picked from the wallpaper on the phone itself
+    implementation("androidx.palette:palette-ktx:1.0.0")
+
     // Animated weather icons (Meteocons, bundled in assets). Plays files from the app itself; no network.
     implementation("com.airbnb.android:lottie-compose:6.6.7")
 }

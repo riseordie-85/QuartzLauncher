@@ -3,6 +3,7 @@
 package com.tim.launcher
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import com.tim.launcher.settings.TopBar
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -140,6 +143,10 @@ fun DockOverlay(screen: ScreenState, vm: HomeViewModel, drag: DragController) {
  */
 @Composable
 private fun HomeFrame(dock: List<SlotRef>, vm: HomeViewModel, drag: DragController, content: @Composable ColumnScope.() -> Unit) {
+    LocalCardStyle.current?.let { card ->
+        CardFrame(card, dock, vm, drag, content)
+        return
+    }
     val look = LocalHomeLook.current
     val flush = look.dock.background && !look.dock.floating
     val pad = SIDE_PAD_DP.dp
@@ -223,6 +230,65 @@ private fun HomeFrame(dock: List<SlotRef>, vm: HomeViewModel, drag: DragControll
     }
 }
 
+/**
+ * The card look: one rounded card inside the screen's bars, the wallpaper showing around it. In it: the top bar (if
+ * on), your pages, and the dock on the bottom, left or right (a top dock sits at the bottom here).
+ */
+@Composable
+private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, drag: DragController, content: @Composable ColumnScope.() -> Unit) {
+    val look = LocalHomeLook.current
+    val shape = RoundedCornerShape(CARD_RADIUS)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.systemBars)
+            .padding(horizontal = 10.dp)
+            .padding(top = 6.dp, bottom = 8.dp),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (card.shadow) Modifier.shadow(18.dp, shape, ambientColor = Color.Black, spotColor = Color.Black) else Modifier)
+                .clip(shape)
+                .cardFill(card),
+        ) {
+            CompositionLocalProvider(LocalLabelColor provides card.onCard) {
+                Column(Modifier.fillMaxSize()) {
+                    if (card.topBar != TopBar.OFF) CardTopBar(card.topBar, look.openSearch)
+                    val pad = 10.dp
+                    when (look.dockPosition) {
+                        DockPosition.LEFT -> Row(Modifier.weight(1f).fillMaxWidth()) {
+                            DockBar(dock, vertical = true, vm, drag, DockPosition.LEFT, outer = Modifier.padding(start = 12.dp).padding(vertical = 14.dp), inner = Modifier)
+                            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = pad), content = content)
+                        }
+                        DockPosition.RIGHT -> Row(Modifier.weight(1f).fillMaxWidth()) {
+                            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = pad), content = content)
+                            DockBar(dock, vertical = true, vm, drag, DockPosition.RIGHT, outer = Modifier.padding(end = 12.dp).padding(vertical = 14.dp), inner = Modifier)
+                        }
+                        DockPosition.NONE -> Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = pad)) {
+                            Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+                            if (look.button != null) {
+                                Box(
+                                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                    contentAlignment = if (look.button == ButtonEnd.START) Alignment.CenterStart else Alignment.CenterEnd,
+                                ) { DrawerButton() }
+                            }
+                        }
+                        else -> {
+                            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = pad), content = content)
+                            DockBar(
+                                dock, vertical = false, vm, drag, DockPosition.BOTTOM,
+                                outer = Modifier.padding(horizontal = 14.dp).padding(top = 4.dp, bottom = 14.dp),
+                                inner = Modifier,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** The swap handle: a small pill on the dock's inner edge. Tap it to move the dock to the opposite side. */
 @Composable
 private fun SwapHandle(vertical: Boolean) {
@@ -279,7 +345,7 @@ private fun DockBar(
     val hidden = LocalDockHidden.current && !LocalDockCopy.current
     val modifier = if (hidden) outer.graphicsLayer { alpha = 0f } else outer
     val look = LocalHomeLook.current
-    val full = look.dockLength == DockLength.FULL
+    val fullLength = look.dockLength == DockLength.FULL
     val button = look.button
     SideEffect { drag.dockVertical = vertical }
     // While dragging, the icon being moved keeps its spot (so its drag carries on), and there's an empty spot at
@@ -294,28 +360,44 @@ private fun DockBar(
     // (it still reports where it is, or an open drawer would leave room for the icons it used to have)
     if (count == 0) { Spacer(modifier.then(inner).onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) }); return }
     val style = look.dock
+    // The card look's dock: a solid pill, sized to its icons, with or without a border
+    val card = LocalCardStyle.current
+    val full = fullLength && card == null
+    val padAcross = if (card != null) 6.dp else style.padding.dp
+    val waveRoom = if (card != null) 0.dp else style.waveRoom
+    val outerRoom = if (card != null) 0.dp else style.outerRoom
+    fun endRoomFor(depth: Dp) = if (card != null) 12.dp else 8.dp + style.endRoom(depth)
+    fun surface(depth: Dp): Modifier = if (card != null) {
+        val pill = RoundedCornerShape(50)
+        Modifier
+            .clip(pill)
+            .background(card.dock)
+            .then(card.dockBorder?.let { Modifier.border(2.dp, it, pill) } ?: Modifier)
+    } else {
+        Modifier.dockSurface(style, look.panel, edge, look.onPanel, style.slant(depth))
+    }
 
-    CompositionLocalProvider(LocalLabelColor provides look.onPanel, LocalIconSlot provides IconSlot.DOCK) {
+    CompositionLocalProvider(LocalLabelColor provides (card?.onDock ?: look.onPanel), LocalIconSlot provides IconSlot.DOCK) {
 
     if (!vertical) {
         BoxWithConstraints(modifier.fillMaxWidth().onGloballyPositioned { look.onDockBounds(it.boundsInRoot()) }, contentAlignment = Alignment.Center) {
             val iconSize = 56.dp * look.dockIconScale
             val cellW = maxOf(72.dp, iconSize + 16.dp)
             val cellH = iconSize + if (look.labelsDock) 36.dp else 20.dp
-            val depth = cellH + style.padding.dp * 2 + style.waveRoom + style.outerRoom
-            val ends = 8.dp + style.endRoom(depth)
+            val depth = cellH + padAcross * 2 + waveRoom + outerRoom
+            val ends = endRoomFor(depth)
             // The padding at the ends counts too, or a slanted dock squeezes its last icons instead of scrolling
             val scrolls = cellW * count + ends * 2 > maxWidth
-            val background = Modifier.dockSurface(style, look.panel, edge, look.onPanel, style.slant(depth)).then(inner)
+            val background = surface(depth).then(inner)
             Row(
                 (if (full || scrolls) Modifier.fillMaxWidth() else Modifier)
                     .then(background)
                     .then(if (scrolls) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
                     .padding(horizontal = ends)
-                    .padding(vertical = style.padding.dp)
+                    .padding(vertical = padAcross)
                     .padding(
-                        top = if (edge == DockPosition.BOTTOM) style.waveRoom else style.outerRoom,
-                        bottom = if (edge == DockPosition.TOP) style.waveRoom else style.outerRoom,
+                        top = if (edge == DockPosition.BOTTOM) waveRoom else outerRoom,
+                        bottom = if (edge == DockPosition.TOP) waveRoom else outerRoom,
                     ),
                 horizontalArrangement = when {
                     !full || scrolls -> Arrangement.Start
@@ -347,21 +429,21 @@ private fun DockBar(
             val iconSize = 52.dp * look.dockIconScale
             val cellH = maxOf(80.dp, iconSize + 28.dp)
             val cellW = maxOf(72.dp, iconSize + 20.dp)
-            val depth = cellW + style.padding.dp * 2 + style.waveRoom + style.outerRoom
-            val ends = 8.dp + style.endRoom(depth)
+            val depth = cellW + padAcross * 2 + waveRoom + outerRoom
+            val ends = endRoomFor(depth)
             val scrolls = cellH * count + ends * 2 > maxHeight
-            val background = Modifier.dockSurface(style, look.panel, edge, look.onPanel, style.slant(depth)).then(inner)
+            val background = surface(depth).then(inner)
             Column(
                 (if (full || scrolls) Modifier.fillMaxHeight() else Modifier)
                     .then(background)
                     // Padding and wave room widen the dock rather than squeezing the icons
-                    .width(cellW + style.padding.dp * 2 + style.waveRoom + style.outerRoom)
+                    .width(cellW + padAcross * 2 + waveRoom + outerRoom)
                     .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(vertical = ends)
-                    .padding(horizontal = style.padding.dp)
+                    .padding(horizontal = padAcross)
                     .padding(
-                        start = if (edge == DockPosition.RIGHT) style.waveRoom else style.outerRoom,
-                        end = if (edge == DockPosition.LEFT) style.waveRoom else style.outerRoom,
+                        start = if (edge == DockPosition.RIGHT) waveRoom else outerRoom,
+                        end = if (edge == DockPosition.LEFT) waveRoom else outerRoom,
                     ),
                 verticalArrangement = when {
                     !full || scrolls -> Arrangement.Top

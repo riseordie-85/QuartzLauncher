@@ -149,6 +149,25 @@ enum class RowDirection(val label: String) { HORIZONTAL("Sideways"), VERTICAL("U
 enum class WeatherSource(val label: String) { CITY("A city you choose"), DEVICE("This phone's location") }
 enum class TempUnit(val label: String) { F("°F"), C("°C") }
 
+// ---- Version 2: the card look ----
+
+/** The tint over the blurred wallpaper around the card. */
+enum class CardTint(val label: String) { DARK("Dark"), LIGHT("Light") }
+
+/** Lore's four steps, for blur and tint. */
+enum class Level(val label: String, val amount: Float) { OFF("Off", 0f), SOME("Some", 0.35f), MORE("More", 0.65f), MOST("Most", 1f) }
+
+/** How the card's colors blend. */
+enum class CardGradient(val label: String) { LINEAR("Linear"), RADIAL("Radial"), CORNERS("Corners") }
+
+/** The bar across the top of the home card. */
+enum class TopBar(val label: String, val search: Boolean, val weather: Boolean) {
+    OFF("Off", false, false),
+    SEARCH("Search", true, false),
+    WEATHER("Weather", false, true),
+    WEATHER_SEARCH("Weather and search", true, true),
+}
+
 /** The four Meteocons styles: full color with depth, flat color, colored outlines, or one color (the widget's text). */
 enum class WeatherIconStyle(val label: String, val folder: String) {
     FILL("Fill", "fill"), FLAT("Flat", "flat"), LINE("Line", "line"), MONOCHROME("Mono", "monochrome"),
@@ -275,6 +294,27 @@ object S {
     /** Flipped by the swap handle or gesture: left ↔ right, top ↔ bottom, on every screen. */
     val dockSwapped = Setting("dock.swapped", false, BoolCodec)
     val labelsDock = Setting("dock.labels", false, BoolCodec)
+
+    // The card look (version 2). Colors marked "auto" come from the wallpaper; the color beside each is used when not.
+    val cardTint = Setting("card.tint", CardTint.DARK, EnumCodec(CardTint.entries.toTypedArray()))
+    val cardTintLevel = Setting("card.tintLevel", Level.SOME, EnumCodec(Level.entries.toTypedArray()))
+    val cardBlur = Setting("card.blur", Level.MORE, EnumCodec(Level.entries.toTypedArray()))
+    val cardShadow = Setting("card.shadow", true, BoolCodec)
+    val cardGradient = Setting("card.gradient", CardGradient.LINEAR, EnumCodec(CardGradient.entries.toTypedArray()))
+    val cardColorsAuto = Setting("card.colorsAuto", true, BoolCodec)
+    /** Linear: 1 → 2. Radial: 1 in the middle, 2 at the edge. Corners: 1 top left, 2 top right, 3 bottom left, 4 bottom right. */
+    val cardColor1 = Setting("card.color1", 0xFFD65DB1.toInt(), IntCodec)
+    val cardColor2 = Setting("card.color2", 0xFF2C73D2.toInt(), IntCodec)
+    val cardColor3 = Setting("card.color3", 0xFF845EC2.toInt(), IntCodec)
+    val cardColor4 = Setting("card.color4", 0xFF0081CF.toInt(), IntCodec)
+    val cardDockAuto = Setting("card.dockAuto", true, BoolCodec)
+    val cardDockColor = Setting("card.dockColor", 0xFFFF6FD8.toInt(), IntCodec)
+    val cardDockBorder = Setting("card.dockBorder", true, BoolCodec)
+    val cardDockBorderColor = Setting("card.dockBorderColor", 0xFF000000.toInt(), IntCodec)
+    /** The secondary color: minimal icons' background and the drawer's selected tab. */
+    val cardSecondaryAuto = Setting("card.secondaryAuto", true, BoolCodec)
+    val cardSecondary = Setting("card.secondary", 0xFF845EC2.toInt(), IntCodec)
+    val topBar = Setting("card.topBar", TopBar.OFF, EnumCodec(TopBar.entries.toTypedArray()))
 
     // App drawer
     val drawerOpen = Setting("drawer.open", DrawerOpen.SWIPE, EnumCodec(DrawerOpen.entries.toTypedArray()))
