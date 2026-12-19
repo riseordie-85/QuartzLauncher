@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.tim.launcher.settings.CardMode
 import com.tim.launcher.settings.Level
 import androidx.compose.animation.core.tween
@@ -422,6 +423,30 @@ fun CardBackdrop(glass: WallCache.Glass?, tint: Color) {
             drawRect(tint)
         },
     )
+}
+
+/**
+ * What's around the card on Settings and the weather page, the same as on the home screen: the wallpaper blurred as
+ * much as you chose, under your light or dark tint. (With another app's wallpaper, which Quartz can't draw, the
+ * frosted home screen behind shows under the tint instead.)
+ */
+@Composable
+fun CardSurround() {
+    val context = LocalContext.current
+    val store = remember { SettingsStore.get(context) }
+    val active = remember { WallCache.isActive(context) }
+    val blur = store[S.cardBlur].amount
+    val tint = cardTint(store[S.cardTint], store[S.cardTintLevel].amount)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        val gen = WallCache.generation
+        // (Unblurred, it's the full-size copy, so it's as sharp as the home screen's)
+        val glass = remember(gen, blur, active, w, h) {
+            if (active) WallCache.glass(context, w, h, blur, full = blur == 0f)?.takeIf { it.blurred == (blur > 0f) } else null
+        }
+        CardBackdrop(glass, tint)
+    }
 }
 
 /**

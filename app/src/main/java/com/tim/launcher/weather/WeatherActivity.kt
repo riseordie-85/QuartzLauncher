@@ -152,7 +152,9 @@ class WeatherActivity : ComponentActivity() {
                 val rise = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { rise.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
                 val shape = RoundedCornerShape(com.tim.launcher.CARD_RADIUS)
-                Box(Modifier.fillMaxSize().background(Q.Scrim)) {
+                Box(Modifier.fillMaxSize()) {
+                    // Around the card: the wallpaper blurred and tinted, as on the home screen
+                    com.tim.launcher.CardSurround()
                     Box(
                         Modifier
                             .fillMaxSize()
