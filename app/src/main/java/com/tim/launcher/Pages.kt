@@ -91,6 +91,8 @@ sealed class Page {
     class Settings(val start: Route, widget: HomeWidget? = null) : Page() {
         /** Not shown yet (a fresh Settings starts with an empty search; coming back to it keeps yours). */
         var fresh = true
+        /** Its bar has grown in (it only grows the first time). */
+        var grown = false
         /** The screens you've gone through, the one showing last (kept here so coming back finds it where it was). */
         var stack by mutableStateOf(listOf(start))
         var widget by mutableStateOf(widget)
@@ -222,6 +224,10 @@ private tailrec fun Context.activity(): Activity? = when (this) {
 const val PAGE_IN_MS = 460
 const val PAGE_OUT_MS = 340
 
+/** From the top bar: slower, so you see the bar grow into the card (and roll back up into it). */
+const val PAGE_UNROLL_MS = 780
+const val PAGE_ROLL_UP_MS = 520
+
 /** How long the card takes to flip over between Settings and the weather. */
 const val FLIP_MS = 440
 
@@ -336,7 +342,8 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
                         else -> null
                     }
                     if (tint != null && !beside) {
-                        val a = 1f - phase(rise.value, 0.08f, 0.42f)
+                        // (the black bar stays black as it grows into a card, then the card's colors come through)
+                        val a = 1f - if (entry is PageFrom.TopBar) phase(rise.value, 0.45f, 0.4f) else phase(rise.value, 0.08f, 0.42f)
                         if (a > 0f) drawRect(tint.copy(alpha = tint.alpha * a))
                     }
                 }
@@ -417,7 +424,8 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
 fun Modifier.pageLate(alsoTopBar: Boolean = true): Modifier {
     val pin = LocalPageIn.current ?: return this
     if (pin.beside || (pin.from !is PageFrom.Widget && !(alsoTopBar && pin.from is PageFrom.TopBar))) return this
-    return graphicsLayer { alpha = phase(pin.progress(), 0.4f, 0.45f) }
+    val start = if (pin.from is PageFrom.TopBar) 0.6f else 0.4f
+    return graphicsLayer { alpha = phase(pin.progress(), start, 0.38f) }
 }
 
 /** The black bar at the top of a page: its words come in as it unrolls from the top bar (which it shares). */

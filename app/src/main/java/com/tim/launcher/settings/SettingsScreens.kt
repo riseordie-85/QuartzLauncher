@@ -103,16 +103,8 @@ internal fun ScreenScaffold(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.systemBars),
     ) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (showBack) {
-                Box(
-                    Modifier.size(44.dp).clip(CircleShape).clickable { ctx.back() },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Q.Text)
-                }
-            }
-        }
+        // (The title is in the colored bar above, and back is the back gesture: no row of its own here)
+        Spacer(Modifier.height(4.dp))
         if (pinned != null) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), content = pinned)

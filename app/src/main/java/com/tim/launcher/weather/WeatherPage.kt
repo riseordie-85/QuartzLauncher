@@ -136,7 +136,7 @@ internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
     var removed by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize()) {
-        // Top: a black bar like the home card's, with back, the units and refresh
+        // Top: a black bar like the home card's, with the units and refresh
         Row(
             Modifier
                 .fillMaxWidth()
@@ -144,14 +144,15 @@ internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
                 .height(56.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.Black)
-                .padding(horizontal = 6.dp),
+                // (the title starts where the home screen's top bar starts its words, so they change over in place)
+                .padding(start = 20.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
           // (Opened from the top bar, this is that bar: its words change over as the page unrolls. From a widget,
           // the bar comes in after the weather has grown out of it.)
           Row(Modifier.fillMaxSize().pageBarWords().pageLate(alsoTopBar = false), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClose)
-            Text("Weather", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = com.tim.launcher.labelFont(), modifier = Modifier.padding(start = 4.dp))
+            // (No back button: back is the back gesture)
+            Text("Weather", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = com.tim.launcher.labelFont())
             Spacer(Modifier.weight(1f))
             Row(Modifier.clip(CircleShape).background(Q.Glass)) {
                 TempUnit.entries.forEach { u ->

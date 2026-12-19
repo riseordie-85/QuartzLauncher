@@ -10,6 +10,21 @@ import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.tim.launcher.ui.Q
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
@@ -158,7 +173,11 @@ internal fun SettingsPage(page: com.tim.launcher.Page.Settings, onClose: () -> U
     // How far left the screen behind waits while you swipe (as it would slide in)
     fun waiting(width: Float) = -width / 3f * (1f - 0.2f * peek)
 
-    Box(Modifier.fillMaxSize()) {
+    // Each screen's title, for the bar (as the screen gives it; until then, its usual name)
+    val titles = remember { androidx.compose.runtime.mutableStateMapOf<Route, String>() }
+    Column(Modifier.fillMaxSize()) {
+    SettingsBar(page, titles[stack.last()] ?: stack.last().title, show = stack.last() != Route.WIZARD)
+    Box(Modifier.weight(1f).fillMaxWidth()) {
         val under = stack.getOrNull(stack.size - 2)
         if (peeking && under != null && under != Route.WIZARD) {
             Box(
@@ -168,7 +187,7 @@ internal fun SettingsPage(page: com.tim.launcher.Page.Settings, onClose: () -> U
                     .background(com.tim.launcher.CardDrawerColor),
             ) {
                 CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides quietBack) {
-                    SettingsScreen(under, ctx, page, onClose)
+                    SettingsScreen(under, ctx, page, titles, onClose)
                 }
             }
         }
@@ -212,15 +231,105 @@ internal fun SettingsPage(page: com.tim.launcher.Page.Settings, onClose: () -> U
                     }
                     .background(com.tim.launcher.CardDrawerColor),
             ) {
-                SettingsScreen(s.last(), ctx, page, onClose)
+                SettingsScreen(s.last(), ctx, page, titles, onClose)
             }
+        }
+    }
+    }
+}
+
+/** Each screen's usual name (what its bar says until the screen gives its own). */
+private val Route.title: String
+    get() = when (this) {
+        Route.MAIN -> "Settings"
+        Route.HOME -> "Home screen"
+        Route.DOCK -> "Dock"
+        Route.DRAWER -> "App drawer"
+        Route.DRAWER_TAB -> "Tab"
+        Route.THEMES -> "Themes"
+        Route.CARD -> "Home card"
+        Route.ICONS -> "Icons and folders"
+        Route.WIDGETS -> "Widgets"
+        Route.FONTS -> "Fonts"
+        Route.WALLPAPER -> "Wallpaper"
+        Route.GESTURES -> "Gestures"
+        Route.PRIVACY -> "Privacy & backup"
+        Route.ABOUT -> "About"
+        Route.WIZARD -> "Setup"
+    }
+
+/**
+ * The bar across the top of the Settings card, in your secondary color: it grows out from the middle as Settings
+ * opens (the first time), and its title changes over as you move between screens. Setup has its own look, so the bar
+ * draws back into the middle there.
+ */
+@Composable
+private fun SettingsBar(page: com.tim.launcher.Page.Settings, title: String, show: Boolean) {
+    val grow = remember { Animatable(if (page.grown && show) 1f else 0f) }
+    LaunchedEffect(show) {
+        if (show) {
+            // (a moment after the card has started to come in)
+            if (!page.grown) delay(140)
+            grow.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+            page.grown = true
+        } else {
+            grow.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
+        }
+    }
+    if (!show && grow.value == 0f) return
+    val color = Q.Accent
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 12.dp)
+            .height(56.dp)
+            .drawBehind {
+                // Out from the middle: as wide as it has grown, with its ends rounded all the way
+                val g = grow.value
+                val w = size.width * g
+                val r = 18.dp.toPx().coerceAtMost(size.height / 2f)
+                if (w > 0f) {
+                    drawRoundRect(
+                        color,
+                        topLeft = androidx.compose.ui.geometry.Offset((size.width - w) / 2f, 0f),
+                        size = androidx.compose.ui.geometry.Size(w, size.height),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(maxOf(r, size.height / 2f * (1f - g))),
+                    )
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        AnimatedContent(
+            targetState = title,
+            modifier = Modifier.graphicsLayer { alpha = com.tim.launcher.phase(grow.value, 0.5f, 0.5f) },
+            transitionSpec = {
+                (fadeIn(tween(260, delayMillis = 80)) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 2 }) togetherWith
+                    (fadeOut(tween(160)) + slideOutVertically(tween(320, easing = FastOutSlowInEasing)) { -it / 2 })
+            },
+            label = "title",
+        ) { t ->
+            Text(
+                t,
+                color = Q.OnAccent,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = com.tim.launcher.labelFont(),
+                maxLines = 1,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp),
+            )
         }
     }
 }
 
-/** One Settings screen. */
+/** One Settings screen (its title goes up to the bar). */
 @Composable
-private fun SettingsScreen(route: Route, ctx: SettingsContext, page: com.tim.launcher.Page.Settings, onClose: () -> Unit) {
+private fun SettingsScreen(route: Route, ctx: SettingsContext, page: com.tim.launcher.Page.Settings, titles: MutableMap<Route, String>, onClose: () -> Unit) {
+    val toBar = remember(route) { { t: String -> if (titles[route] != t) titles[route] = t } }
+    CompositionLocalProvider(com.tim.launcher.ui.LocalScreenTitle provides toBar) { ScreenFor(route, ctx, page, onClose) }
+}
+
+@Composable
+private fun ScreenFor(route: Route, ctx: SettingsContext, page: com.tim.launcher.Page.Settings, onClose: () -> Unit) {
     when (route) {
         Route.MAIN -> MainSettings(ctx)
         Route.HOME -> HomeSettings(ctx)

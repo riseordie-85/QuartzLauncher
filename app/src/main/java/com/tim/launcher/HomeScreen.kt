@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.first
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.hypot
 import kotlinx.coroutines.Job
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -776,10 +778,13 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             if (pageNow.from != PageFrom.Drawer || twoCardsNow) drawerOpen = false
             // The drawer beside the home card starts fresh under it (its search lets go of the keyboard)
             if (twoCardsNow) paneReset++
-            pageRise.animateTo(1f, tween(PAGE_IN_MS, easing = FastOutSlowInEasing))
+            // (Unrolling from the top bar takes longer, so you see the bar grow into the card)
+            val slow = Pages.stack.firstOrNull()?.from is PageFrom.TopBar
+            pageRise.animateTo(1f, tween(if (slow) PAGE_UNROLL_MS else PAGE_IN_MS, easing = FastOutSlowInEasing))
             drawerOpen = false
         } else {
-            pageRise.animateTo(0f, tween(PAGE_OUT_MS, easing = FastOutSlowInEasing))
+            val slow = lastBottom?.from is PageFrom.TopBar
+            pageRise.animateTo(0f, tween(if (slow) PAGE_ROLL_UP_MS else PAGE_OUT_MS, easing = FastOutSlowInEasing))
             lastPage = null
             Pages.back = 0f
         }
@@ -911,6 +916,39 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     }
 
     // Log every posture change and time how long the new layout took to reach the screen.
+    // ---- Folding and unfolding ----
+    // Unfolding, the cards swing open on the hinge like the phone itself: with the home card on the left it swings
+    // open from the fold like a book cover, and the drawer card slides out from behind it; with the home card on the
+    // right, the drawer card swings open from the fold like a page. Without the drawer beside it, the cover's card
+    // grows out to fill the big screen. Folding, the cover's home card flips into place as the cover comes on.
+    var settledPosture by remember { mutableStateOf(screen.posture) }
+    var foldMove by remember { mutableStateOf<FoldMove?>(null) }
+    val folding = remember { Animatable(1f) }
+    fun moveFor(from: Posture, to: Posture): FoldMove? = when {
+        from == Posture.COVER && to == Posture.UNFOLDED -> FoldMove.UNFOLD
+        from == Posture.UNFOLDED && to == Posture.COVER -> FoldMove.FOLD
+        else -> null
+    }
+    // (The new screen's first frame is drawn before the animation can start: it starts from the beginning then)
+    val pendingMove = moveFor(settledPosture, screen.posture)
+    val move = pendingMove ?: foldMove
+    val foldAt: () -> Float = { if (moveFor(settledPosture, screen.posture) != null) 0f else folding.value }
+    LaunchedEffect(screen.posture) {
+        val m = moveFor(settledPosture, screen.posture)
+        if (m == null) {
+            settledPosture = screen.posture
+            return@LaunchedEffect
+        }
+        foldMove = m
+        folding.snapTo(0f)
+        settledPosture = screen.posture
+        // (a moment for the screen to wake)
+        delay(FOLD_WAIT_MS)
+        folding.animateTo(1f, tween(FOLD_MS, easing = FastOutSlowInEasing))
+        foldMove = null
+    }
+    val foldDensity = LocalDensity.current.density
+
     LaunchedEffect(screen.posture, screen.widthDp, screen.heightDp) {
         Diag.log("Posture: ${screen.posture.label}, ${screen.widthDp}×${screen.heightDp}dp, display ${screen.displayId}")
         openFolder = null
@@ -1048,7 +1086,37 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             Box(
                 // The home card stays until the drawer card has turned black over it (read while drawing, so the
                 // animation doesn't recompose the home screen every frame)
-                Modifier.fillMaxSize().graphicsLayer {
+                Modifier
+                    .fillMaxSize()
+                    // (unfolding with it on the left, it's above the drawer card sliding out from behind it)
+                    .zIndex(if (move == FoldMove.UNFOLD && twoCards && homeLeft) 1f else 0f)
+                    .graphicsLayer {
+                        val q = foldAt()
+                        when (move) {
+                            FoldMove.UNFOLD -> if (twoCards) {
+                                if (homeLeft) {
+                                    // Swings open from the fold, like a book cover
+                                    val a = phase(q, 0f, 0.7f)
+                                    transformOrigin = TransformOrigin(splitPx / screen.widthPx.coerceAtLeast(1), 0.5f)
+                                    rotationY = -90f * (1f - a)
+                                    cameraDistance = 16f * foldDensity
+                                }
+                            } else {
+                                // The cover's card grows out to fill the big screen
+                                val k = 0.72f + 0.28f * q
+                                scaleX = k
+                                scaleY = k
+                                alpha = phase(q, 0f, 0.35f)
+                            }
+                            FoldMove.FOLD -> {
+                                // Flips into place on the cover
+                                rotationY = 90f * (1f - q)
+                                cameraDistance = 16f * foldDensity
+                            }
+                            null -> Unit
+                        }
+                    }
+                    .graphicsLayer {
                     // (closing, it's simply there underneath as the drawer shrinks away)
                     alpha = when {
                         // (a page fully over it: not drawn; the moment it starts to go, the home card is back under it)
@@ -1092,6 +1160,23 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                 val flipDensity = LocalDensity.current.density
                 Box(
                     Modifier.fillMaxSize().graphicsLayer {
+                        // Unfolding: it slides out from behind the home card on the left, or swings open from the fold
+                        // like a page when the home card is on the right
+                        if (move == FoldMove.UNFOLD) {
+                            val q = foldAt()
+                            if (homeLeft) {
+                                // (once the home card is most of the way open)
+                                val b = phase(q, 0.45f, 0.55f)
+                                translationX = -(1f - b) * (screen.widthPx - splitPx)
+                                alpha = if (b > 0f) 1f else 0f
+                            } else {
+                                val a = phase(q, 0f, 0.75f)
+                                transformOrigin = TransformOrigin(splitPx / screen.widthPx.coerceAtLeast(1), 0.5f)
+                                rotationY = 90f * (1f - a)
+                                cameraDistance = 16f * flipDensity
+                            }
+                        }
+                    }.graphicsLayer {
                         val p = pageRise.value
                         alpha = if (p < 0.5f) 1f else 0f
                         rotationY = p * 180f
@@ -1726,3 +1811,10 @@ internal fun HintLine() {
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
     )
 }
+
+/** A fold or unfold, for the cards' animation as the other screen comes on. */
+enum class FoldMove { UNFOLD, FOLD }
+
+/** How long the cards take to swing open (or flip into place), and the moment given to the screen to wake first. */
+const val FOLD_MS = 560
+const val FOLD_WAIT_MS = 60L

@@ -1,5 +1,6 @@
 package com.tim.launcher.ui
 
+import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -173,6 +174,15 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun ScreenTitle(title: String, subtitle: String? = null) {
+    // In Settings the title goes up in the colored bar at the top of the card; just what it's about stays here
+    val bar = LocalScreenTitle.current
+    if (bar != null) {
+        SideEffect { bar(title) }
+        if (subtitle != null) {
+            Text(subtitle, color = Q.TextDim, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp))
+        }
+        return
+    }
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 4.dp)) {
         Text(title, color = Q.Text, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
         if (subtitle != null) {
@@ -180,6 +190,9 @@ fun ScreenTitle(title: String, subtitle: String? = null) {
         }
     }
 }
+
+/** Where a Settings screen's title goes: the bar at the top of the Settings card. */
+val LocalScreenTitle = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 @Composable
 fun RowDivider() {
