@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.tim.launcher.settings.CardMode
 import com.tim.launcher.settings.Level
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
@@ -134,6 +135,8 @@ data class CardStyle(
     val onDock: Color,
     /** The drawer card is open beside the home card, with its own search bar: the top bar leaves search out. */
     val searchBeside: Boolean = false,
+    /** A dark card (deep colors, light text); its overlay is shaded too. */
+    val dark: Boolean = false,
     /** The background overlay: the wallpaper's blurred copy, laid over the card's colors at [overlayAlpha]. */
     val overlay: WallCache.Glass? = null,
     val overlayAlpha: Float = 0f,
@@ -144,14 +147,24 @@ data class CardStyle(
         /** The card look from [v]: your saved settings, or a theme's (its preview). */
         fun of(v: IconRender.Values, palette: List<Int>): CardStyle {
             val gradient = v.get(S.cardGradient)
+            val dark = when (v.get(S.cardMode)) {
+                CardMode.LIGHT -> false
+                CardMode.DARK -> true
+                CardMode.SYSTEM -> phoneDark
+            }
+            // Dark: the wallpaper's colors in deep versions (your own picks stay as you chose them)
             val colors = if (v.get(S.cardColorsAuto)) {
-                WallPalette.cardColors(palette)
+                WallPalette.cardColors(palette).map { if (dark) deep(it, 0.12f, 0.30f) else it }
             } else {
                 listOf(v.get(S.cardColor1), v.get(S.cardColor2), v.get(S.cardColor3), v.get(S.cardColor4))
             }.map { Color(it) }
             val secondary = Color(if (v.get(S.cardSecondaryAuto)) WallPalette.secondary(palette) else v.get(S.cardSecondary))
-            // The dock is the secondary color unless you pick its own
-            val dock = if (v.get(S.cardDockAuto)) Color(WallPalette.secondary(palette)) else Color(v.get(S.cardDockColor))
+            // The dock is the secondary color unless you pick its own (deeper, on a dark card)
+            val dock = if (v.get(S.cardDockAuto)) {
+                Color(WallPalette.secondary(palette).let { if (dark) deep(it, 0.26f, 0.40f) else it })
+            } else {
+                Color(v.get(S.cardDockColor))
+            }
             // Text is judged on the colors that are actually showing
             val shown = if (gradient == CardGradient.CORNERS) colors else colors.take(2)
             return CardStyle(
@@ -167,10 +180,26 @@ data class CardStyle(
                 topBar = v.get(S.topBar).let { if (it == TopBar.OFF) TopBar.SEARCH else it },
                 onCard = Ink.on(shown.map { perceived(it) }.average().toFloat()),
                 onDock = Ink.on(perceived(dock)),
+                dark = dark,
             )
         }
 
         private fun perceived(c: Color) = sqrt(c.luminance())
+
+        /**
+         * Whether the phone is in dark mode, for the card's "As the phone" mode. Kept up to date by the screens
+         * that show a card (they read it from their configuration).
+         */
+        var phoneDark by mutableStateOf(false)
+
+        /** [color] made deep: its lightness squeezed into [low]..[high] (keeping which colors are lighter), a bit less vivid. */
+        private fun deep(color: Int, low: Float, high: Float): Int {
+            val hsl = FloatArray(3)
+            ColorUtils.colorToHSL(color, hsl)
+            hsl[2] = low + (high - low) * ((hsl[2] - 0.3f) / 0.6f).coerceIn(0f, 1f)
+            hsl[1] = hsl[1].coerceAtMost(0.7f)
+            return ColorUtils.HSLToColor(hsl)
+        }
     }
 }
 
@@ -349,6 +378,8 @@ fun Modifier.cardOverlay(style: CardStyle): Modifier {
                     alpha = a,
                     filterQuality = FilterQuality.Low,
                 )
+                // On a dark card the wallpaper showing through is shaded as much as it shows, so it stays dark
+                if (style.dark) drawRect(Color.Black, alpha = a * 0.55f)
             }
         }
 }

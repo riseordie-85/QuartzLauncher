@@ -74,6 +74,7 @@ class SettingsActivity : ComponentActivity() {
         if (start == Route.WIZARD) SetupNag.current = java.lang.ref.WeakReference(this)
 
         // The card look, for Settings' own card: its shadow, and the secondary color as the accent from the first frame
+        com.tim.launcher.CardStyle.phoneDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val card = com.tim.launcher.CardStyle.of(store, com.tim.launcher.WallPalette.saved(this) ?: emptyList())
         Q.useAccent(card.secondary)
 

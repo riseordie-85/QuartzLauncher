@@ -149,6 +149,9 @@ enum class TopBar(val label: String, val search: Boolean, val weather: Boolean, 
     WORDS_SEARCH("Your own words and search", true, false, words = true),
 }
 
+/** Light or dark card: the wallpaper's colors as they are, or deep versions of them. Or as the phone is set. */
+enum class CardMode(val label: String) { LIGHT("Light"), DARK("Dark"), SYSTEM("As the phone") }
+
 /** The card's shadow: a glow in its own first color (as Lore's), or a plain dark shadow. */
 enum class CardShadowStyle(val label: String) { GLOW("Glow"), SHADOW("Shadow") }
 
@@ -247,6 +250,7 @@ object S {
     /** The drawer card open beside the home card: the unfolded screen (on unless turned off) and tablets (off unless on). */
     val cardSplitUnfolded = Setting("card.splitUnfolded", true, BoolCodec)
     val cardSplitTablet = Setting("card.splitTablet", false, BoolCodec)
+    val cardMode = Setting("card.mode", CardMode.LIGHT, EnumCodec(CardMode.entries.toTypedArray()))
     val cardShadowStyle = Setting("card.shadowStyle", CardShadowStyle.GLOW, EnumCodec(CardShadowStyle.entries.toTypedArray()))
     /** Lore's background overlay: the wallpaper, blurred, showing through the card's colors. */
     val cardOverlay = Setting("card.overlay", true, BoolCodec)

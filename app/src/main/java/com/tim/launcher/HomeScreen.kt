@@ -63,6 +63,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -605,6 +606,9 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         }
     }
     val cardTintColor = cardTint(store[S.cardTint], store[S.cardTintLevel].amount)
+    // (The card's "As the phone" mode follows the phone's dark mode)
+    val phoneNight = (LocalConfiguration.current.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    LaunchedEffect(phoneNight) { CardStyle.phoneDark = phoneNight }
     // The background overlay (Lore's): the wallpaper, blurred as much as you chose, showing through the card
     val overlayOn = store[S.cardOverlay]
     val overlayBlur = store[S.cardOverlayBlur].amount

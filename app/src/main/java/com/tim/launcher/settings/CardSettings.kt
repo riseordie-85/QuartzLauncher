@@ -134,6 +134,14 @@ fun CardSettings(ctx: SettingsContext) {
 
         SectionLabel("Card colors")
         GlassPanel {
+            LabeledSegmented("Mode", store[S.cardMode], CardMode.entries, { it.label }) { store.set(S.cardMode, value = it) }
+            Text(
+                "Dark turns the wallpaper's colors (and the dock's) deep, with light text. Colors you pick yourself stay as you chose them.",
+                color = Q.TextDim,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
+            )
+            RowDivider()
             val auto = store[S.cardColorsAuto]
             SettingRow("From the wallpaper", "Turn off to pick your own, starting from these") {
                 Toggle(auto) {

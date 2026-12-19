@@ -136,6 +136,7 @@ class WeatherActivity : ComponentActivity() {
         val store = SettingsStore.get(this)
         val dm = resources.displayMetrics
         val overlayOn = store[S.cardOverlay] && com.tim.launcher.wallpaper.WallCache.isActive(this)
+        com.tim.launcher.CardStyle.phoneDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val base = com.tim.launcher.CardStyle.of(store, com.tim.launcher.WallPalette.saved(this) ?: emptyList())
         Q.useAccent(base.secondary)
         setContent {

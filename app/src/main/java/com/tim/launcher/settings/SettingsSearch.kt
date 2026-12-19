@@ -81,6 +81,7 @@ object SettingsSearch {
             Item("Tint", "Home card › Around the card", Route.CARD, "dark light dim wallpaper behind the card"),
             Item("Drop shadow", "Home card › Around the card", Route.CARD, "shadow glow under the card"),
             Item("Background overlay", "Home card", Route.CARD, "wallpaper through the card blur opacity lore"),
+            Item("Dark card", "Home card › Card colors", Route.CARD, "dark mode light mode night deep colors"),
             Item("Dock color and border", "Home card › Dock", Route.CARD, "dock color outline border"),
             Item("Secondary color", "Home card", Route.CARD, "minimal icons selected tab"),
             Item("Top bar", "Home card", Route.CARD, "search weather date quote your own words text bar header"),
