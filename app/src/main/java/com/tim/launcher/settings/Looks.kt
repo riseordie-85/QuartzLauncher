@@ -46,6 +46,10 @@ data class HomeTheme(
 ) {
     val cards: Int get() = look.get(S.widgetColor)
     val accent: Int get() = look.get(S.widgetAccent)
+
+    /** Its widgets follow the card's colors (a version 1 theme that names a color doesn't). */
+    val cardsAuto: Boolean get() = (look.values[S.widgetColorAuto] as? Boolean) ?: (S.widgetColor !in look.values)
+    val accentAuto: Boolean get() = (look.values[S.widgetAccentAuto] as? Boolean) ?: (S.widgetAccent !in look.values)
 }
 
 object HomeThemes {
@@ -54,7 +58,9 @@ object HomeThemes {
             "Crystal", "Amethyst, with icons cut to squircles", WidgetKind.FLIP,
             Look(
                 mapOf<Setting<*>, Any>(
+                    S.widgetColorAuto to false,
                     S.widgetColor to 0xFFA4509E.toInt(),
+                    S.widgetAccentAuto to false,
                     S.widgetAccent to 0xFFE9B8F2.toInt(),
                     S.cardIconLook to IconLook.SHAPE,
                 ),

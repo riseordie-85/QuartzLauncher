@@ -139,8 +139,11 @@ fun WidgetView(
     val family = fontFamily ?: chosen
     val now = rememberNow()
     val ink = LocalHomeLook.current.onPanel
-    val cards = cardColor ?: Color(store[S.widgetColor])
-    val accent = accentColor ?: Color(store[S.widgetAccent])
+    // Following the card: the flip cards in its first color, the accent in that too unless it wouldn't show on the
+    // panel (then the panel's own ink)
+    val card = LocalCardStyle.current
+    val cards = cardColor ?: if (store[S.widgetColorAuto] && card != null) card.colors[0] else Color(store[S.widgetColor])
+    val accent = accentColor ?: if (store[S.widgetAccentAuto] && card != null) card.pageBubbleColors().first else Color(store[S.widgetAccent])
     val motion = store[S.widgetMotion]
     val h24 = store[S.clock24h]
     val unit = store[S.weatherUnits]

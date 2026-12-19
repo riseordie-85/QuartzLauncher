@@ -204,7 +204,7 @@ private fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
     var key by remember { mutableStateOf(if (startKey == Weather.ME || WeatherPlaces.byKey(startKey) != null) startKey else Weather.ME) }
     val unit = store[S.weatherUnits]
     val h24 = store[S.clock24h]
-    val accent = Color(store[S.widgetAccent]).let { if (it.alpha < 0.5f) Q.Accent else it.copy(alpha = 1f) }
+    val accent = if (store[S.widgetAccentAuto]) Q.Accent else Color(store[S.widgetAccent]).let { if (it.alpha < 0.5f) Q.Accent else it.copy(alpha = 1f) }
     val busy = Weather.fetching[key] == true
     LaunchedEffect(key) { Weather.refreshPlace(context, key) }
     var picked by remember { mutableStateOf<String?>(null) }

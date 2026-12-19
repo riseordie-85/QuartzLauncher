@@ -311,8 +311,11 @@ object S {
     val clock24h = Setting("look.clock24h", false, BoolCodec)
 
     // Widgets
-    /** The flip clock's cards. */
+    /** The flip clock's cards: from the card's colors (which follow the wallpaper), unless you pick one. */
+    val widgetColorAuto = Setting("widget.colorAuto", true, BoolCodec)
     val widgetColor = Setting("widget.color", 0xFFBF5AA6.toInt(), IntCodec)
+    /** The widgets' accent: from the card's colors, unless you pick one. */
+    val widgetAccentAuto = Setting("widget.accentAuto", true, BoolCodec)
     /** The clock's date and the buttons on the tips card: their own color, apart from the flip cards. */
     val widgetAccent = Setting("widget.accent", 0xFFBF5AA6.toInt(), IntCodec)
     val weatherIcons = Setting("widget.weatherIcons", WeatherIconStyle.FILL, EnumCodec(WeatherIconStyle.entries.toTypedArray()))
@@ -533,11 +536,16 @@ fun SettingsStore.ensureGridDefaults(type: DeviceType) {
     }
 }
 
-/** The accent used to be the flip cards' color: someone who picked a card color keeps it on the date too. */
+/**
+ * The accent used to be the flip cards' color: someone who picked a card color keeps it on the date too. And widget
+ * colors picked before they could follow the card stay picked.
+ */
 fun SettingsStore.ensureWidgetAccent() {
     if (owner(S.widgetAccent, Scope.GLOBAL) == null && owner(S.widgetColor, Scope.GLOBAL) != null) {
         set(S.widgetAccent, value = this[S.widgetColor])
     }
+    if (owner(S.widgetColorAuto, Scope.GLOBAL) == null && owner(S.widgetColor, Scope.GLOBAL) != null) set(S.widgetColorAuto, value = false)
+    if (owner(S.widgetAccentAuto, Scope.GLOBAL) == null && owner(S.widgetAccent, Scope.GLOBAL) != null) set(S.widgetAccentAuto, value = false)
 }
 
 /**

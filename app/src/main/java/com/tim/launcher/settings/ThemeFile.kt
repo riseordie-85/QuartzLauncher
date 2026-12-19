@@ -36,7 +36,7 @@ object ThemeFile {
 
     /** Everything a theme carries, apart from the wallpaper. */
     private val keys: List<Setting<*>> = (
-        listOf(S.widgetColor, S.widgetAccent, S.weatherIcons, S.badgeStyle) + fontKeys +
+        listOf(S.widgetColorAuto, S.widgetColor, S.widgetAccentAuto, S.widgetAccent, S.weatherIcons, S.badgeStyle) + fontKeys +
             // The card look
             listOf(
                 S.cardTint, S.cardTintLevel, S.cardBlur, S.cardShadow, S.cardGradient, S.cardColorsAuto,
@@ -219,6 +219,9 @@ object ThemeFile {
                 store.clear(s)
             }
         }
+        // A version 1 theme picked its widget colors (it had no way to follow the card)
+        if (settings.has(S.widgetColor.id) && !settings.has(S.widgetColorAuto.id)) store.set(S.widgetColorAuto, value = false)
+        if (settings.has(S.widgetAccent.id) && !settings.has(S.widgetAccentAuto.id)) store.set(S.widgetAccentAuto, value = false)
         // (Keys from a newer Quartz that this one doesn't know are skipped)
         settings.keys().forEach { k -> if (k !in appliedIds) com.tim.launcher.Diag.log("Theme setting skipped: $k") }
 

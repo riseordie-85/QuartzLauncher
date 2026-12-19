@@ -149,10 +149,16 @@ fun WidgetSettings(ctx: SettingsContext) {
                 fontSize = 13.sp,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp),
             )
-            SwatchRow(store[S.widgetColor], WidgetColors) { store.set(S.widgetColor, value = it) }
-            RowDivider()
-            ColorEditor("Any color", store[S.widgetColor], colorOpen == "cards", { colorOpen = if (colorOpen == "cards") null else "cards" }) {
-                store.set(S.widgetColor, value = it)
+            val cardsAuto = store[S.widgetColorAuto]
+            SettingRow("From the card", "Your home card's first color, which follows the wallpaper") {
+                Toggle(cardsAuto) { store.set(S.widgetColorAuto, value = it) }
+            }
+            if (!cardsAuto) {
+                SwatchRow(store[S.widgetColor], WidgetColors) { store.set(S.widgetColor, value = it) }
+                RowDivider()
+                ColorEditor("Any color", store[S.widgetColor], colorOpen == "cards", { colorOpen = if (colorOpen == "cards") null else "cards" }) {
+                    store.set(S.widgetColor, value = it)
+                }
             }
         }
 
@@ -170,10 +176,16 @@ fun WidgetSettings(ctx: SettingsContext) {
                 fontSize = 13.sp,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp),
             )
-            SwatchRow(store[S.widgetAccent], WidgetColors) { store.set(S.widgetAccent, value = it) }
-            RowDivider()
-            ColorEditor("Any color", store[S.widgetAccent], colorOpen == "accent", { colorOpen = if (colorOpen == "accent") null else "accent" }) {
-                store.set(S.widgetAccent, value = it)
+            val accentAuto = store[S.widgetAccentAuto]
+            SettingRow("From the card", "Your home card's first color (or the panel's ink, where that wouldn't show)") {
+                Toggle(accentAuto) { store.set(S.widgetAccentAuto, value = it) }
+            }
+            if (!accentAuto) {
+                SwatchRow(store[S.widgetAccent], WidgetColors) { store.set(S.widgetAccent, value = it) }
+                RowDivider()
+                ColorEditor("Any color", store[S.widgetAccent], colorOpen == "accent", { colorOpen = if (colorOpen == "accent") null else "accent" }) {
+                    store.set(S.widgetAccent, value = it)
+                }
             }
             Text(
                 "The panel behind each widget matches your dock: its color and border (Home card › Dock).",

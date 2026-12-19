@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import com.tim.launcher.cardFill
+import com.tim.launcher.pageBubbleColors
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -246,8 +247,8 @@ internal fun ThemeCard(theme: HomeTheme, w: Dp, h: Dp, apps: List<AppEntry>, cur
                         theme.widget,
                         Modifier.fillMaxWidth().height((minOf(widgetW, unit * 1.2f) * 0.45f).dp),
                         sample = true,
-                        cardColor = Color(theme.cards),
-                        accentColor = Color(theme.accent),
+                        cardColor = if (theme.cardsAuto) card.colors[0] else Color(theme.cards),
+                        accentColor = if (theme.accentAuto) card.pageBubbleColors().first else Color(theme.accent),
                         // (Its font id too, so a built-in one shows at once while a theme's own loads)
                         fontId = widgetFontId,
                         fontFamily = widgetFont,
