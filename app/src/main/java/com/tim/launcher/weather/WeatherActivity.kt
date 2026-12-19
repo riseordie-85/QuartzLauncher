@@ -88,6 +88,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.tim.launcher.quietTransitions
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
@@ -122,8 +124,25 @@ import kotlin.math.roundToInt
 
 /** Quartz's weather page: everything about the weather at one of your places, opened from a weather widget. */
 class WeatherActivity : ComponentActivity() {
+    /** Plays the card's way out, then finishes (set once the card is showing). */
+    private var leave: (() -> Unit)? = null
+    private var leaving = false
+
+    /** Closing plays the card's way out first: it fades back into the home screen. */
+    override fun finish() {
+        val out = leave
+        if (out != null && !leaving) {
+            leaving = true
+            out()
+        } else {
+            super.finish()
+            quietTransitions()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        quietTransitions()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
@@ -149,10 +168,20 @@ class WeatherActivity : ComponentActivity() {
                     if (overlayOn) com.tim.launcher.wallpaper.WallCache.glass(this, dm.widthPixels, dm.heightPixels, blur, full = blur == 0f)?.takeIf { it.blurred == (blur > 0f) } else null
                 }
                 val card = base.copy(overlay = overlayGlass, overlayAlpha = com.tim.launcher.overlayAlpha(store[S.cardOverlayOpacity]))
+                // Everything fades in over the home screen (whose surround is the same); closing, the reverse
                 val rise = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { rise.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+                val scope = rememberCoroutineScope()
+                SideEffect {
+                    leave = {
+                        scope.launch {
+                            rise.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
+                            finish()
+                        }
+                    }
+                }
                 val shape = RoundedCornerShape(com.tim.launcher.CARD_RADIUS)
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = rise.value }) {
                     // Around the card: the wallpaper blurred and tinted, as on the home screen
                     com.tim.launcher.CardSurround()
                     Box(

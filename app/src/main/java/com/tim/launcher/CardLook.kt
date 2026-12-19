@@ -426,6 +426,21 @@ fun CardBackdrop(glass: WallCache.Glass?, tint: Color) {
 }
 
 /**
+ * Settings and the weather page come and go by their own animation over the home screen, not Android's: Android's
+ * moves the home screen out of the way while the new screen comes in (and back), showing the bare wallpaper
+ * meanwhile. Call in onCreate, and again after finishing.
+ */
+@Suppress("DEPRECATION")
+fun android.app.Activity.quietTransitions() {
+    if (android.os.Build.VERSION.SDK_INT >= 34) {
+        overrideActivityTransition(android.app.Activity.OVERRIDE_TRANSITION_OPEN, 0, 0)
+        overrideActivityTransition(android.app.Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
+    } else {
+        overridePendingTransition(0, 0)
+    }
+}
+
+/**
  * What's around the card on Settings and the weather page, the same as on the home screen: the wallpaper blurred as
  * much as you chose, under your light or dark tint. (With another app's wallpaper, which Quartz can't draw, the
  * frosted home screen behind shows under the tint instead.)

@@ -24,6 +24,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.tim.launcher.quietTransitions
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.graphicsLayer
@@ -47,8 +51,25 @@ enum class Route { MAIN, HOME, DOCK, DRAWER, DRAWER_TAB, THEMES, CARD, ICONS, FO
 /** Quartz settings and the setup wizard, shown as a frosted sheet over the wallpaper. */
 class SettingsActivity : ComponentActivity() {
 
+    /** Plays the card's way out, then finishes (set once the card is showing). */
+    private var leave: (() -> Unit)? = null
+    private var leaving = false
+
+    /** Closing plays the card's way out first: it fades back into the home screen. */
+    override fun finish() {
+        val out = leave
+        if (out != null && !leaving) {
+            leaving = true
+            out()
+        } else {
+            super.finish()
+            quietTransitions()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        quietTransitions()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -101,10 +122,21 @@ class SettingsActivity : ComponentActivity() {
 
                 // Settings is a dark card, like the drawer, over the blurred home screen; the secondary color is
                 // its accent. It rises into place as it opens.
+                // Everything fades in over the home screen (whose surround is the same), so it reads as one card
+                // turning into the other; closing, the reverse
                 val rise = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { rise.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
+                val scope = rememberCoroutineScope()
+                SideEffect {
+                    leave = {
+                        scope.launch {
+                            rise.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
+                            finish()
+                        }
+                    }
+                }
                 val shape = RoundedCornerShape(com.tim.launcher.CARD_RADIUS)
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = rise.value }) {
                     // Around the card: the wallpaper blurred and tinted, as on the home screen
                     com.tim.launcher.CardSurround()
                     Box(
