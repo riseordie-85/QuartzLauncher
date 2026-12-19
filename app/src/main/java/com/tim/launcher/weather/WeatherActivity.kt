@@ -145,7 +145,7 @@ class WeatherActivity : ComponentActivity() {
                 val gen = com.tim.launcher.wallpaper.WallCache.generation
                 val overlayGlass = remember(gen) {
                     val blur = store[S.cardOverlayBlur].amount
-                    if (overlayOn) com.tim.launcher.wallpaper.WallCache.glass(this, dm.widthPixels, dm.heightPixels, blur)?.takeIf { it.blurred == (blur > 0f) } else null
+                    if (overlayOn) com.tim.launcher.wallpaper.WallCache.glass(this, dm.widthPixels, dm.heightPixels, blur, full = blur == 0f)?.takeIf { it.blurred == (blur > 0f) } else null
                 }
                 val card = base.copy(overlay = overlayGlass, overlayAlpha = com.tim.launcher.overlayAlpha(store[S.cardOverlayOpacity]))
                 val rise = remember { Animatable(0f) }

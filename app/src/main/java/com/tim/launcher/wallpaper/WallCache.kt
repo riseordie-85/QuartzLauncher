@@ -129,15 +129,18 @@ object WallCache {
      * background (and [generation] changes when it's done); meanwhile the last one made for this screen size is
      * returned, so the glass never flashes empty while you change settings.
      */
-    fun glass(context: Context, w: Int, h: Int, blur: Float): Glass? {
+    fun glass(context: Context, w: Int, h: Int, blur: Float, full: Boolean = false): Glass? {
         if (w <= 0 || h <= 0) return null
         val app = context.applicationContext
         val frame = WallRenderer.frameFor(app, w, h)
         val level = (blur.coerceIn(0f, 1f) * 50).roundToInt()
+        // [full]: at the screen's own size, for a sharp copy that's shown as it is (the card's overlay with no blur);
+        // otherwise a quarter-size one, which is plenty once it's blurred or only read for its colors
+        val scale = if (full) "full" else "small"
         val size = "${w}x$h"
-        val key = "$size|$level|${frame.config.toJson()}|${frame.mode}|${frame.from}|${frame.aspect}"
+        val key = "$size|$level|$scale|${frame.config.toJson()}|${frame.mode}|${frame.from}|${frame.aspect}"
         // The last copy made at this size and blur: shown while a newer one is made
-        val slot = "$size|$level"
+        val slot = "$size|$level|$scale"
         synchronized(this) {
             glass[key]?.let { return it }
             wanted.getOrPut(size) { ArrayDeque() }.apply {
@@ -153,7 +156,7 @@ object WallCache {
                     val made = if (stale) {
                         null
                     } else {
-                        runCatching { make(app, frame, w, h, level) }
+                        runCatching { make(app, frame, w, h, level, full) }
                             .onFailure { Diag.log("Glass couldn't be made: ${it.message}") }
                             .getOrNull()
                     }
@@ -175,12 +178,13 @@ object WallCache {
                     if (made != null) main.post { generation++ }
                 }
             }
-            return latest[slot] ?: latest[size]
+            // (A full-size copy waits for its own: a quarter-size stand-in would look soft where it's shown sharp)
+            return latest[slot] ?: if (full) null else latest[size]
         }
     }
 
-    private fun make(context: Context, frame: Frame, w: Int, h: Int, level: Int): Glass {
-        val bmp = WallRenderer.renderSmall(w, h, 0.25f, frame) { image(context, it) }
+    private fun make(context: Context, frame: Frame, w: Int, h: Int, level: Int, full: Boolean = false): Glass {
+        val bmp = WallRenderer.renderSmall(w, h, if (full) 1f else 0.25f, frame) { image(context, it) }
         val brightness = WallRenderer.brightness(bmp)
         // Level 0 still makes a small copy: the home screen uses its brightness to pick label colors
         if (level > 0) WallRenderer.blur(bmp, 2 + level * 22 / 50)
