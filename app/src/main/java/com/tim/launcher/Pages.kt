@@ -10,6 +10,7 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -149,6 +150,11 @@ object Pages {
 
     /** Where the next page comes from, when whoever opens it knows better than the last tap (a widget, the top bar). */
     var next: PageFrom? = null
+        set(value) {
+            field = value
+            nextAt = SystemClock.uptimeMillis()
+        }
+    private var nextAt = 0L
 
     private var touch: Offset? = null
     private var touchAt = 0L
@@ -162,7 +168,9 @@ object Pages {
     /** Shows [page]. From outside the home screen (another Quartz window), the home screen comes forward with it. */
     fun open(context: Context, page: Page) {
         val tap = touch
-        page.from = next ?: when {
+        // (Only if it was just now: a widget tap that opened an app instead leaves nothing behind for later)
+        val fresh = next?.takeIf { SystemClock.uptimeMillis() - nextAt < 1_500 }
+        page.from = fresh ?: when {
             drawerUp -> PageFrom.Drawer
             tap != null && SystemClock.uptimeMillis() - touchAt < 1_500 -> PageFrom.Point(tap)
             else -> null
@@ -244,7 +252,7 @@ private fun mix(a: Rect, b: Rect, t: Float) = Rect(mix(a.left, b.left, t), mix(a
  */
 @Composable
 internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, AnimationVector1D>, region: PaddingValues, card: CardStyle, beside: Boolean, onClose: () -> Unit) {
-    val shape = RoundedCornerShape(CARD_RADIUS)
+    val cardShape = RoundedCornerShape(CARD_RADIUS)
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     // Each page's saved state (scroll positions) is kept while another is on top of it
     val saved = rememberSaveableStateHolder()
@@ -287,7 +295,7 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
                             val far = max(max(hypot(c.x, c.y), hypot(w - c.x, c.y)), max(hypot(c.x, h - c.y), hypot(w - c.x, h - c.y)))
                             val r = far * p
                             if (p < 1f) {
-                                shape = CutShape(Rect(c.x - r, c.y - r, c.x + r, c.y + r), r)
+                                this.shape = CutShape(Rect(c.x - r, c.y - r, c.x + r, c.y + r), r)
                                 clip = true
                             }
                         }
@@ -295,7 +303,7 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
                             val start = (if (from is PageFrom.Widget) from.panel else (from as PageFrom.TopBar).bar).translate(-frame.topLeft)
                             val startRadius = if (from is PageFrom.Widget) WIDGET_RADIUS.toPx() else 18.dp.toPx()
                             if (p < 1f) {
-                                shape = CutShape(mix(start, Rect(0f, 0f, w, h), p), mix(startRadius, CARD_RADIUS.toPx(), p))
+                                this.shape = CutShape(mix(start, Rect(0f, 0f, w, h), p), mix(startRadius, CARD_RADIUS.toPx(), p))
                                 clip = true
                             }
                         }
@@ -343,7 +351,7 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
                   LocalLabelColor provides Color.White,
                   LocalWidgetsPaused provides false,
                   LocalHomeSink provides null,
-                  LocalPageIn provides PageIn(entry, beside, progress),
+                  LocalPageIn provides remember(entry, beside, progress) { PageIn(entry, beside, progress) },
               ) {
                 AnimatedContent(
                     targetState = page,
@@ -351,11 +359,12 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
                         val forward = Pages.forward
                         if (Pages.flip) {
                             // Turned over: the old side stays until it's edge-on (then it goes at once)
-                            EnterTransition.None togetherWith fadeOut(tween(1, delayMillis = FLIP_MS))
+                            EnterTransition.None togetherWith fadeOut(tween(1, delayMillis = FLIP_MS)) using SizeTransform(clip = false)
                         } else {
                             val spec = tween<IntOffset>(360, easing = FastOutSlowInEasing)
                             ((slideInHorizontally(spec) { if (forward) it else -it / 3 } + fadeIn(tween(240))) togetherWith
-                                (slideOutHorizontally(spec) { if (forward) -it / 3 else it } + fadeOut(tween(240))))
+                                (slideOutHorizontally(spec) { if (forward) -it / 3 else it } + fadeOut(tween(240))) using SizeTransform(clip = false))
+                                // (not cut to the card while they move: the cards' shadows show)
                                 .apply { targetContentZIndex = if (forward) 1f else -1f }
                         }
                     },
@@ -381,8 +390,8 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
                                     cameraDistance = 16f * density
                                 }
                             }
-                            .then(if (card.shadow) Modifier.shadow(24.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
-                            .clip(shape)
+                            .then(if (card.shadow) Modifier.shadow(24.dp, cardShape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
+                            .clip(cardShape)
                             .then(
                                 when (shown) {
                                     is Page.Weather -> Modifier.cardFill(card).cardOverlay(card)
@@ -405,9 +414,9 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
 
 /** Parts of a page that come in after it has grown out of a widget or the top bar (so they don't crowd the move). */
 @Composable
-fun Modifier.pageLate(): Modifier {
+fun Modifier.pageLate(alsoTopBar: Boolean = true): Modifier {
     val pin = LocalPageIn.current ?: return this
-    if (pin.beside || (pin.from !is PageFrom.Widget && pin.from !is PageFrom.TopBar)) return this
+    if (pin.beside || (pin.from !is PageFrom.Widget && !(alsoTopBar && pin.from is PageFrom.TopBar))) return this
     return graphicsLayer { alpha = phase(pin.progress(), 0.4f, 0.45f) }
 }
 
@@ -451,7 +460,12 @@ fun Modifier.fromWidget(icon: Boolean): Modifier {
  * Home icons and widgets sinking into the card in a ripple from where a page came out ([at]) as it comes up, and
  * popping back up as it goes. Far ones go a moment after near ones; [reach] is the farthest anything can be.
  */
-class HomeSink(val at: Offset, val reach: Float, val progress: () -> Float)
+class HomeSink(val progress: () -> Float) {
+    var at = Offset.Zero
+    var reach = 1f
+    /** Off: nothing sinks (side by side, or the page came from the drawer). */
+    var on = false
+}
 
 val LocalHomeSink = staticCompositionLocalOf<HomeSink?> { null }
 
@@ -459,8 +473,9 @@ val LocalHomeSink = staticCompositionLocalOf<HomeSink?> { null }
 fun Modifier.sink(sink: HomeSink?, center: () -> Offset?): Modifier {
     if (sink == null) return this
     return graphicsLayer {
+        if (!sink.on) return@graphicsLayer
         val c = center() ?: return@graphicsLayer
-        val d = ((c - sink.at).getDistance() / sink.reach).coerceIn(0f, 1f)
+        val d = ((c - sink.at).getDistance() / sink.reach.coerceAtLeast(1f)).coerceIn(0f, 1f)
         val k = phase(sink.progress(), d * 0.4f, 0.45f)
         if (k > 0f) {
             val s = 1f - 0.3f * k

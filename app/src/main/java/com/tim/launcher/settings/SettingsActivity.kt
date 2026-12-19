@@ -5,6 +5,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.CompositionLocalProvider
+import kotlinx.coroutines.Job
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
@@ -103,23 +108,37 @@ internal fun SettingsPage(page: com.tim.launcher.Page.Settings, onClose: () -> U
     var peek by remember { mutableFloatStateOf(0f) }
     var peekEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
     var peeking by remember { mutableStateOf(false) }
+    // The screens as they were when the swipe started (that one follows your finger), and whether the last move
+    // back was a swipe (then the screen behind carries on from where it was waiting, rather than sliding in afresh)
+    var peeked by remember { mutableStateOf<List<Route>?>(null) }
+    var swiped by remember { mutableStateOf(false) }
+    var settling by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val top = com.tim.launcher.Pages.shown === page && !com.tim.launcher.Pages.homeBusy
     PredictiveBackHandler(enabled = top && page.stack.size > 1) { events ->
+        settling?.cancel()
+        swiped = false
         try {
+            peeked = page.stack
             peeking = true
             events.collect { e ->
                 peekEdge = e.swipeEdge
                 peek = e.progress
             }
-            // Gone back: the screens slide as usual from where your finger left them
+            // Gone back: the screen behind slides on in from where it was waiting
+            swiped = true
             peeking = false
             back()
-            scope.launch { animate(peek, 0f, animationSpec = tween(360, easing = FastOutSlowInEasing)) { v, _ -> peek = v } }
+            settling = scope.launch {
+                animate(peek, 0f, animationSpec = tween(360, easing = FastOutSlowInEasing)) { v, _ -> peek = v }
+                peeked = null
+                swiped = false
+            }
         } catch (e: CancellationException) {
-            scope.launch {
+            settling = scope.launch {
                 animate(peek, 0f, animationSpec = tween(220)) { v, _ -> peek = v }
                 peeking = false
+                peeked = null
             }
             throw e
         }
@@ -128,49 +147,71 @@ internal fun SettingsPage(page: com.tim.launcher.Page.Settings, onClose: () -> U
         store, type, editing, onEditing = { page.editing = it }, go = { go(it) }, back = { back() },
         widget = page.widget, onWidget = { page.widget = it },
     )
+    // The screen waiting behind doesn't take back presses (a search box on it, say): those are the real screen's
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val quietBack = remember(lifecycleOwner) {
+        object : OnBackPressedDispatcherOwner {
+            override val onBackPressedDispatcher = OnBackPressedDispatcher()
+            override val lifecycle: androidx.lifecycle.Lifecycle get() = lifecycleOwner.lifecycle
+        }
+    }
+    // How far left the screen behind waits while you swipe (as it would slide in)
+    fun waiting(width: Float) = -width / 3f * (1f - 0.2f * peek)
 
     Box(Modifier.fillMaxSize()) {
-        // The screen you'd go back to, waiting behind while you swipe (as it would slide in)
         val under = stack.getOrNull(stack.size - 2)
         if (peeking && under != null && under != Route.WIZARD) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        translationX = -size.width / 3f * (1f - 0.2f * peek)
-                        alpha = 0.4f + 0.6f * peek
-                    }
+                    .graphicsLayer { translationX = waiting(size.width) }
                     .background(com.tim.launcher.CardDrawerColor),
-            ) { SettingsScreen(under, ctx, page, onClose) }
+            ) {
+                CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides quietBack) {
+                    SettingsScreen(under, ctx, page, onClose)
+                }
+            }
         }
         AnimatedContent(
             targetState = stack,
-            modifier = Modifier.graphicsLayer {
-                val b = peek
-                if (b > 0f) {
-                    val s = 1f - 0.08f * b
-                    scaleX = s
-                    scaleY = s
-                    val away = if (peekEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
-                    translationX = away * size.width * 0.18f * b
-                    shape = RoundedCornerShape(24.dp * b)
-                    clip = true
-                }
-            },
             transitionSpec = {
                 // A new screen slides in from the right over the one it came from (which drifts left and fades); going
                 // back, the reverse
                 val forward = targetState.size >= initialState.size
                 val spec = tween<IntOffset>(360, easing = FastOutSlowInEasing)
-                ((slideInHorizontally(spec) { if (forward) it else -it / 3 } + fadeIn(tween(240))) togetherWith
-                    (slideOutHorizontally(spec) { if (forward) -it / 3 else it } + fadeOut(tween(240))))
+                val gesture = !forward && swiped
+                val enter = if (gesture) {
+                    // (from where it was waiting behind, already showing)
+                    val from = peek
+                    slideInHorizontally(spec) { (-it / 3f * (1f - 0.2f * from)).toInt() }
+                } else {
+                    slideInHorizontally(spec) { if (forward) it else -it / 3 } + fadeIn(tween(240))
+                }
+                (enter togetherWith (slideOutHorizontally(spec) { if (forward) -it / 3 else it } + fadeOut(tween(240))))
                     // The screen sliding over the other is drawn on top (going back, that's the one leaving)
                     .apply { targetContentZIndex = if (forward) 1f else -1f }
             },
             label = "settings",
         ) { s ->
             // Each screen has the card's own color, so the one under it doesn't show through as they slide
-            Box(Modifier.fillMaxSize().background(com.tim.launcher.CardDrawerColor)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    // (the one being swiped back from follows your finger, shrinking toward the edge)
+                    .graphicsLayer {
+                        val b = peek
+                        if (b > 0f && s === peeked) {
+                            val k = 1f - 0.08f * b
+                            scaleX = k
+                            scaleY = k
+                            val away = if (peekEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+                            translationX = away * size.width * 0.18f * b
+                            shape = RoundedCornerShape(24.dp * b)
+                            clip = true
+                        }
+                    }
+                    .background(com.tim.launcher.CardDrawerColor),
+            ) {
                 SettingsScreen(s.last(), ctx, page, onClose)
             }
         }

@@ -11,6 +11,7 @@ import androidx.compose.animation.core.animate
 import kotlinx.coroutines.flow.first
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.hypot
+import kotlinx.coroutines.Job
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -765,9 +766,9 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     val pageNow = Pages.shown
     // Where the first page came from: they all come out of there, and go back into it
     val bottomPage = Pages.stack.firstOrNull()
-    var lastEntry by remember { mutableStateOf<PageFrom?>(null) }
-    if (bottomPage != null) SideEffect { lastEntry = bottomPage.from }
-    val entry = bottomPage?.from ?: lastEntry
+    var lastBottom by remember { mutableStateOf<Page?>(null) }
+    if (bottomPage != null) SideEffect { lastBottom = bottomPage }
+    val entry = (bottomPage ?: lastBottom)?.from
     LaunchedEffect(pageNow) {
         if (pageNow != null) {
             lastPage = pageNow
@@ -822,7 +823,10 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     // Back closes a page (its own screens go back first: their handlers come after this one). It follows your
     // finger: the page shrinks away from the edge as you swipe, and lets go if you change your mind.
     val backScope = rememberCoroutineScope()
+    var settling by remember { mutableStateOf<Job?>(null) }
     PredictiveBackHandler(enabled = pageNow != null && !homeBusy) { events ->
+        // (A swipe straight after another: the last one's settling stops here)
+        settling?.cancel()
         try {
             events.collect { e ->
                 Pages.backEdge = e.swipeEdge
@@ -831,9 +835,9 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             val last = Pages.stack.size <= 1
             Pages.close()
             // (The last page goes away from where your finger left it; one underneath comes back full size)
-            if (!last) backScope.launch { animate(Pages.back, 0f, animationSpec = tween(300)) { v, _ -> Pages.back = v } }
+            if (!last) settling = backScope.launch { animate(Pages.back, 0f, animationSpec = tween(300)) { v, _ -> Pages.back = v } }
         } catch (e: CancellationException) {
-            backScope.launch { animate(Pages.back, 0f, animationSpec = tween(220)) { v, _ -> Pages.back = v } }
+            settling = backScope.launch { animate(Pages.back, 0f, animationSpec = tween(220)) { v, _ -> Pages.back = v } }
             throw e
         }
     }
@@ -841,14 +845,21 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     // Live preview: unfolded, with Settings beside the home card, the part you just changed gives a little pulse
     val settingsBeside by rememberUpdatedState(twoCards && pageNow is Page.Settings)
     val changes = store.changes
+    val changesAtStart = remember { changes }
     LaunchedEffect(changes) {
-        if (!settingsBeside) return@LaunchedEffect
-        val part = store.lastChanged?.let { HomePulse.partFor(it) } ?: return@LaunchedEffect
-        // (a slider being dragged: once it settles)
-        delay(140)
-        HomePulse.part = part
-        animate(HomePulse.amount, 1f, animationSpec = tween(150, easing = FastOutSlowInEasing)) { v, _ -> HomePulse.amount = v }
-        animate(1f, 0f, animationSpec = tween(340, easing = FastOutSlowInEasing)) { v, _ -> HomePulse.amount = v }
+        try {
+            // (Nothing changed yet, or not beside Settings: no pulse)
+            if (changes == changesAtStart || !settingsBeside) return@LaunchedEffect
+            val part = store.lastChanged?.let { HomePulse.partFor(it) } ?: return@LaunchedEffect
+            // (a slider being dragged: once it settles)
+            delay(140)
+            HomePulse.part = part
+            animate(HomePulse.amount, 1f, animationSpec = tween(150, easing = FastOutSlowInEasing)) { v, _ -> HomePulse.amount = v }
+            animate(1f, 0f, animationSpec = tween(340, easing = FastOutSlowInEasing)) { v, _ -> HomePulse.amount = v }
+        } finally {
+            // (cut short by the next change, or nothing to pulse: back to normal size either way)
+            if (HomePulse.amount != 0f) HomePulse.amount = 0f
+        }
     }
 
     // Hold a dragged icon over the middle of another for a moment to make a folder. Pause anywhere else and the
@@ -1041,7 +1052,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                     // (closing, it's simply there underneath as the drawer shrinks away)
                     alpha = when {
                         // (a page fully over it: not drawn; the moment it starts to go, the home card is back under it)
-                        !twoCards && pageRise.value >= 1f && Pages.back == 0f -> 0f
+                        // (A back swipe on the last page shows it underneath)
+                        !twoCards && pageRise.value >= 1f && (Pages.back == 0f || Pages.stack.size > 1) -> 0f
                         closing -> 1f
                         else -> 1f - phase(if (drag.active) 0f else swap.value, 0.4f, 0.05f)
                     }
@@ -1057,11 +1069,12 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                     null -> Offset(screen.widthPx / 2f, screen.heightPx / 2f)
                 }
                 val reach = hypot(screen.widthPx.toFloat(), screen.heightPx.toFloat())
-                val sink = if (!twoCards && (pageNow ?: lastPage) != null && sinkAt != null) {
-                    remember(sinkAt, reach) { HomeSink(sinkAt, reach) { pageRise.value * (1f - Pages.back) } }
-                } else {
-                    null
-                }
+                // (One holder, so a page coming and going doesn't redo the home screen; a back swipe on the last page
+                // pops the icons back up as you go)
+                val sink = remember { HomeSink { pageRise.value * (1f - if (Pages.stack.size <= 1) Pages.back else 0f) } }
+                sink.at = sinkAt ?: Offset.Zero
+                sink.reach = reach
+                sink.on = !twoCards && sinkAt != null
                 CompositionLocalProvider(LocalCardRegion provides homeRegion, LocalHomeSink provides sink) {
                     HomeLayout(screen, vm, drag, showHint = false, split = twoCards)
                 }

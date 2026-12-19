@@ -149,7 +149,7 @@ internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
         ) {
           // (Opened from the top bar, this is that bar: its words change over as the page unrolls. From a widget,
           // the bar comes in after the weather has grown out of it.)
-          Row(Modifier.fillMaxSize().pageBarWords().pageLate(), verticalAlignment = Alignment.CenterVertically) {
+          Row(Modifier.fillMaxSize().pageBarWords().pageLate(alsoTopBar = false), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClose)
             Text("Weather", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = com.tim.launcher.labelFont(), modifier = Modifier.padding(start = 4.dp))
             Spacer(Modifier.weight(1f))

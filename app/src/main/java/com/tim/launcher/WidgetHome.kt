@@ -182,7 +182,9 @@ private fun WidgetOnGrid(widget: HomeWidget, anchor: Int, block: Block, cellW: D
     var origin by remember { mutableStateOf(Offset.Zero) }
     val sink = LocalHomeSink.current
     // Where its weather icon is, and its panel's color: the weather page grows out of them
-    val iconSpot = remember(widget.kind, widget.w, widget.h) { IconSpot() }
+    val spotNow = remember(widget.kind, widget.w, widget.h, widget.bigIcon, widget.place, widget.place2) { IconSpot() }
+    // (read when tapped, so a resize or a change of look doesn't leave the tap with an old one)
+    val iconSpot by androidx.compose.runtime.rememberUpdatedState(spotNow)
     val panelColor by androidx.compose.runtime.rememberUpdatedState(LocalHomeLook.current.panel)
 
     var boxSize by remember { mutableStateOf(Size.Zero) }
@@ -270,7 +272,7 @@ private fun WidgetOnGrid(widget: HomeWidget, anchor: Int, block: Block, cellW: D
                 onCancel = { drag.cancel() },
             )
         } else {
-            androidx.compose.runtime.CompositionLocalProvider(LocalIconSpot provides iconSpot) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalIconSpot provides spotNow) {
                 WidgetView(widget.kind, Modifier.fillMaxSize().padding(WIDGET_PAD), place = widget.place, place2 = widget.place2, bigIcon = widget.bigIcon)
             }
         }
