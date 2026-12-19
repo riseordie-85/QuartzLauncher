@@ -778,13 +778,10 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             if (pageNow.from != PageFrom.Drawer || twoCardsNow) drawerOpen = false
             // The drawer beside the home card starts fresh under it (its search lets go of the keyboard)
             if (twoCardsNow) paneReset++
-            // (Unrolling from the top bar takes longer, so you see the bar grow into the card)
-            val slow = !twoCardsNow && Pages.stack.firstOrNull()?.from is PageFrom.TopBar
-            pageRise.animateTo(1f, tween(if (slow) PAGE_UNROLL_MS else PAGE_IN_MS, easing = FastOutSlowInEasing))
+            pageRise.animateTo(1f, tween(PAGE_IN_MS, easing = FastOutSlowInEasing))
             drawerOpen = false
         } else {
-            val slow = !twoCardsNow && lastBottom?.from is PageFrom.TopBar
-            pageRise.animateTo(0f, tween(if (slow) PAGE_ROLL_UP_MS else PAGE_OUT_MS, easing = FastOutSlowInEasing))
+            pageRise.animateTo(0f, tween(PAGE_OUT_MS, easing = FastOutSlowInEasing))
             lastPage = null
             Pages.back = 0f
         }
@@ -1137,7 +1134,6 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                 val sinkAt = when (val e = entry) {
                     is PageFrom.Point -> e.at
                     is PageFrom.Widget -> e.panel.center
-                    is PageFrom.TopBar -> e.bar.center
                     PageFrom.Drawer -> null
                     null -> Offset(screen.widthPx / 2f, screen.heightPx / 2f)
                 }

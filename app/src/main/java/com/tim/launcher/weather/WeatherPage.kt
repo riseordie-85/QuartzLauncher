@@ -53,7 +53,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.tim.launcher.ui.fadeUp
 import com.tim.launcher.pageLate
-import com.tim.launcher.pageBarWords
 import com.tim.launcher.fromWidget
 import com.tim.launcher.ui.LocalStagger
 import com.tim.launcher.ui.Stagger
@@ -148,9 +147,8 @@ internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
                 .padding(start = 20.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-          // (Opened from the top bar, this is that bar: its words change over as the page unrolls. From a widget,
-          // the bar comes in after the weather has grown out of it.)
-          Row(Modifier.fillMaxSize().pageBarWords().pageLate(alsoTopBar = false), verticalAlignment = Alignment.CenterVertically) {
+          // (From a widget, the bar comes in after the weather has grown out of it)
+          Row(Modifier.fillMaxSize().pageLate(), verticalAlignment = Alignment.CenterVertically) {
             // (No back button: back is the back gesture)
             Text("Weather", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = com.tim.launcher.labelFont())
             Spacer(Modifier.weight(1f))

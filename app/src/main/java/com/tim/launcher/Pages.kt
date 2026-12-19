@@ -52,9 +52,6 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -112,9 +109,6 @@ sealed class PageFrom {
 
     /** A weather widget: the widget's panel ([panel], in [color]) grows into the page; its icon flies to the page's. */
     data class Widget(val panel: Rect, val color: Color, val icon: Rect?) : PageFrom()
-
-    /** The top bar's weather: the page unrolls down from the bar, which it shares. */
-    data class TopBar(val bar: Rect) : PageFrom()
 
     /** The open drawer: the page slides in over it like the next screen, and the drawer slides away. */
     data object Drawer : PageFrom()
@@ -227,10 +221,6 @@ private tailrec fun Context.activity(): Activity? = when (this) {
 const val PAGE_IN_MS = 460
 const val PAGE_OUT_MS = 340
 
-/** From the top bar: slower, so you see the bar grow into the card (and roll back up into it). */
-const val PAGE_UNROLL_MS = 780
-const val PAGE_ROLL_UP_MS = 520
-
 /** How long the card takes to flip over between Settings and the weather. */
 const val FLIP_MS = 440
 
@@ -251,9 +241,8 @@ private fun mix(a: Rect, b: Rect, t: Float) = Rect(mix(a.left, b.left, t), mix(a
 /**
  * The card a page sits on, in [region] (the drawer's half beside the home card, or the whole screen). How it comes
  * in follows [entry], where the first page came from:
- * - a tap: the card spreads out from your finger in a circle;
+ * - a tap (the top bar's weather too): the card spreads out from your finger in a circle;
  * - a weather widget: the widget's panel grows into the card, its color melting into the card's;
- * - the top bar's weather: the page unrolls down from the bar;
  * - the drawer: it slides in from the right like the next screen;
  * - beside the home card ([beside]): the drawer card flips over and the page is on its back.
  * Going away, the same backwards. Between Settings and the weather the card flips over; other moves slide. A back
@@ -308,9 +297,9 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
                                 clip = true
                             }
                         }
-                        from is PageFrom.Widget || from is PageFrom.TopBar -> {
-                            val start = (if (from is PageFrom.Widget) from.panel else (from as PageFrom.TopBar).bar).translate(-frame.topLeft)
-                            val startRadius = if (from is PageFrom.Widget) WIDGET_RADIUS.toPx() else 18.dp.toPx()
+                        from is PageFrom.Widget -> {
+                            val start = from.panel.translate(-frame.topLeft)
+                            val startRadius = WIDGET_RADIUS.toPx()
                             if (p < 1f) {
                                 this.shape = CutShape(mix(start, Rect(0f, 0f, w, h), p), mix(startRadius, CARD_RADIUS.toPx(), p))
                                 clip = true
@@ -336,31 +325,13 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
                         translationX += away * 28.dp.toPx() * b
                     }
                 }
-                // What it grew out of (the widget's panel, the black bar) melts into the card
+                // What it grew out of (the widget's panel) melts into the card
                 .drawWithContent {
                     drawContent()
-                    val tint = when (val from = entry) {
-                        is PageFrom.Widget -> from.color
-                        is PageFrom.TopBar -> Color.Black
-                        else -> null
-                    }
-                    if (tint != null && !beside) {
-                        // (the black bar stays black as it grows into a card, then the card's colors come through)
-                        val a = 1f - if (entry is PageFrom.TopBar) phase(rise.value, 0.45f, 0.4f) else phase(rise.value, 0.08f, 0.42f)
-                        if (a > 0f) {
-                            val color = tint.copy(alpha = tint.alpha * a)
-                            if (entry is PageFrom.TopBar) {
-                                // Everything but the page's own black bar, so its words change over in place (and the
-                                // corners around the bar are black too, with no lighter notches)
-                                val m = 12.dp.toPx()
-                                val bar = Path().apply {
-                                    addRoundRect(RoundRect(Rect(m, m, size.width - m, m + 56.dp.toPx()), CornerRadius(18.dp.toPx())))
-                                }
-                                clipPath(bar, ClipOp.Difference) { drawRect(color) }
-                            } else {
-                                drawRect(color)
-                            }
-                        }
+                    val from = entry
+                    if (from is PageFrom.Widget && !beside) {
+                        val a = 1f - phase(rise.value, 0.08f, 0.42f)
+                        if (a > 0f) drawRect(from.color.copy(alpha = from.color.alpha * a))
                     }
                 }
                 // (Taps on the card itself are the page's)
@@ -435,21 +406,12 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
     }
 }
 
-/** Parts of a page that come in after it has grown out of a widget or the top bar (so they don't crowd the move). */
+/** Parts of a page that come in after it has grown out of a widget (so they don't crowd the move). */
 @Composable
-fun Modifier.pageLate(alsoTopBar: Boolean = true): Modifier {
+fun Modifier.pageLate(): Modifier {
     val pin = LocalPageIn.current ?: return this
-    if (pin.beside || (pin.from !is PageFrom.Widget && !(alsoTopBar && pin.from is PageFrom.TopBar))) return this
-    val start = if (pin.from is PageFrom.TopBar) 0.6f else 0.4f
-    return graphicsLayer { alpha = phase(pin.progress(), start, 0.38f) }
-}
-
-/** The black bar at the top of a page: its words come in as it unrolls from the top bar (which it shares). */
-@Composable
-fun Modifier.pageBarWords(): Modifier {
-    val pin = LocalPageIn.current ?: return this
-    if (pin.beside || pin.from !is PageFrom.TopBar) return this
-    return graphicsLayer { alpha = phase(pin.progress(), 0.1f, 0.35f) }
+    if (pin.beside || pin.from !is PageFrom.Widget) return this
+    return graphicsLayer { alpha = phase(pin.progress(), 0.4f, 0.38f) }
 }
 
 /**
