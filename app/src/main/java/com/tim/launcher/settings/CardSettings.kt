@@ -315,6 +315,8 @@ internal fun CardPreview(store: SettingsStore, palette: List<Int>, modifier: Mod
                                 alpha = overlayShown,
                                 filterQuality = FilterQuality.Low,
                             )
+                            // (Shaded on a dark card, as on the home card)
+                            if (card.dark) drawRect(androidx.compose.ui.graphics.Color.Black, alpha = overlayShown * 0.55f)
                         }
                     },
             ) {
