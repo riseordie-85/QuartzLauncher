@@ -388,13 +388,13 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
                             .clip(cardShape)
                             .then(
                                 when (shown) {
-                                    is Page.Weather -> Modifier.cardFill(card).cardOverlay(card)
-                                    is Page.Settings -> Modifier.background(CardDrawerColor)
+                                    // (both on the dark card, so they stand out from the home card as they come in)
+                                    is Page.Weather, is Page.Settings -> Modifier.background(CardDrawerColor)
                                 },
                             ),
                     ) {
                         when (shown) {
-                            is Page.Weather -> com.tim.launcher.weather.WeatherPage(shown.place, card.onCard, onClose)
+                            is Page.Weather -> com.tim.launcher.weather.WeatherPage(shown.place, card.colors.firstOrNull() ?: card.secondary, onClose)
                             is Page.Settings -> SettingsPage(shown, onClose)
                         }
                     }

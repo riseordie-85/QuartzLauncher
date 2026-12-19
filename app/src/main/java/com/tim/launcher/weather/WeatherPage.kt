@@ -88,6 +88,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -115,13 +116,24 @@ import kotlin.math.roundToInt
 
 private val Card = RoundedCornerShape(22.dp)
 
-/** The panels on the weather card: darker than the card, so white text reads whatever its colors. */
-private val Panel = Color(0x66000000)
-private val PanelStrong = Color(0xB3000000)
+/**
+ * The panels on the weather page's dark card: a deep shade of the home card's first color (set by [WeatherPage]),
+ * with a faint edge in it, so the page carries your colors. Their titles are in the secondary color.
+ */
+private val LocalPanel = androidx.compose.runtime.staticCompositionLocalOf { Color(0xFF1C1C24) }
+private val Panel: Color @Composable get() = LocalPanel.current
+private val PanelEdge: Color @Composable get() = LocalPanel.current.let { Color(androidx.core.graphics.ColorUtils.blendARGB(it.toArgb(), android.graphics.Color.WHITE, 0.12f)) }
 
 /** Quartz's weather page: everything about the weather at one of your places, on a card in the launcher (see [com.tim.launcher.PageCard]). */
 @Composable
-internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
+internal fun WeatherPage(startKey: String, tint: Color, onClose: () -> Unit) {
+    // The panels: the card's color, deep, on the near-black card
+    val panel = remember(tint) { Color(androidx.core.graphics.ColorUtils.blendARGB(0xFF0B0B0F.toInt(), tint.copy(alpha = 1f).toArgb(), 0.24f)) }
+    androidx.compose.runtime.CompositionLocalProvider(LocalPanel provides panel) { WeatherBody(startKey) }
+}
+
+@Composable
+private fun WeatherBody(startKey: String) {
     val context = LocalContext.current
     val store = remember { SettingsStore.get(context) }
     remember { Weather.loadCache(context); true }
@@ -142,32 +154,32 @@ internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
                 .padding(start = 12.dp, end = 12.dp, top = 12.dp)
                 .height(56.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color.Black)
-                // (the title starts where the home screen's top bar starts its words, so they change over in place)
+                // (in the secondary color, like Settings' bar)
+                .background(Q.Accent)
                 .padding(start = 20.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
           // (From a widget, the bar comes in after the weather has grown out of it)
           Row(Modifier.fillMaxSize().pageLate(), verticalAlignment = Alignment.CenterVertically) {
             // (No back button: back is the back gesture)
-            Text("Weather", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = com.tim.launcher.labelFont())
+            Text("Weather", color = Q.OnAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = com.tim.launcher.labelFont())
             Spacer(Modifier.weight(1f))
-            Row(Modifier.clip(CircleShape).background(Q.Glass)) {
+            Row(Modifier.clip(CircleShape).background(Q.OnAccent.copy(alpha = 0.12f))) {
                 TempUnit.entries.forEach { u ->
                     Text(
                         u.label,
-                        color = if (u == unit) Q.Text else Q.TextDim,
+                        color = if (u == unit) Q.OnAccent else Q.OnAccent.copy(alpha = 0.7f),
                         fontWeight = if (u == unit) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(if (u == unit) Q.GlassStrong else Color.Transparent)
+                            .background(if (u == unit) Q.OnAccent.copy(alpha = 0.2f) else Color.Transparent)
                             .clickable { store.set(S.weatherUnits, value = u) }
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                 }
             }
             Spacer(Modifier.width(6.dp))
-            RoundButton(Icons.Rounded.Refresh, if (busy) "Updating" else "Update", { Weather.refreshPlace(context, key, force = true) })
+            RoundButton(Icons.Rounded.Refresh, if (busy) "Updating" else "Update", { Weather.refreshPlace(context, key, force = true) }, tint = Q.OnAccent)
           }
         }
 
@@ -244,7 +256,7 @@ internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
                         "Updated ${ago(report.at)} • Open-Meteo" +
                             (if (report.alerts.isNotEmpty() || report.lat in 17.0..72.0 && report.lon < -64.0) ", NWS" else "") +
                             (if (store[S.weatherRadar]) ", RainViewer" else ""),
-                        color = onCard.copy(alpha = 0.75f),
+                        color = Q.TextDim,
                         fontSize = 12.sp,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         textAlign = TextAlign.Center,
@@ -264,9 +276,9 @@ internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
 }
 
 @Composable
-private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, tint: Color = Q.Text) {
     Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = label, tint = Q.Text)
+        Icon(icon, contentDescription = label, tint = tint)
     }
 }
 
@@ -280,9 +292,10 @@ private fun Section(title: String? = null, content: @Composable ColumnScope.() -
             .fadeUp()
             .clip(Card)
             .background(Panel)
+            .border(1.dp, PanelEdge, Card)
             .padding(16.dp),
     ) {
-        if (title != null) Text(title, color = Q.TextDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
+        if (title != null) Text(title, color = Q.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
         content()
     }
 }
@@ -298,12 +311,12 @@ private fun PlaceChips(key: String, onPick: (String) -> Unit) {
         places.forEach { (k, title) ->
             Text(
                 title,
-                color = if (k == key) Q.Text else Q.TextDim,
+                color = if (k == key) Q.OnAccent else Q.TextDim,
                 fontSize = 14.sp,
                 maxLines = 1,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (k == key) PanelStrong else Panel)
+                    .background(if (k == key) Q.Accent else Panel)
                     .clickable { onPick(k) }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             )
@@ -675,12 +688,13 @@ private fun Tile(title: String, icon: String, content: @Composable ColumnScope.(
             .heightIn(min = 112.dp)
             .clip(Card)
             .background(Panel)
+            .border(1.dp, PanelEdge, Card)
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             WeatherIcon(icon, false, Modifier.size(26.dp))
             Spacer(Modifier.width(6.dp))
-            Text(title, color = Q.TextDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = Q.Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(8.dp))
         content()
