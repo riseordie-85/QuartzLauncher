@@ -65,7 +65,11 @@ internal fun SettingsPage(page: com.tim.launcher.Page.Settings, onClose: () -> U
     val store = remember { SettingsStore.get(context) }
     val type = remember { detectDeviceType(context).also { store.ensureGridDefaults(it) } }
     // A fresh Settings starts with an empty search
-    remember(page) { if (page.stack.size == 1) SettingsSearch.last = ""; true }
+    remember(page) {
+        if (page.fresh) SettingsSearch.last = ""
+        page.fresh = false
+        true
+    }
     val stack = page.stack
     val editing = page.editing ?: type.primary
     fun go(route: Route) {
@@ -80,7 +84,8 @@ internal fun SettingsPage(page: com.tim.launcher.Page.Settings, onClose: () -> U
             onClose()
         }
     }
-    BackHandler { back() }
+    // (Only while it's the page on top, and nothing on the home card beside it is open)
+    BackHandler(enabled = com.tim.launcher.Pages.shown === page && !com.tim.launcher.Pages.homeBusy) { back() }
 
     AnimatedContent(
         targetState = stack,

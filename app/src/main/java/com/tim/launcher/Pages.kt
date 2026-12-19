@@ -45,11 +45,20 @@ import com.tim.launcher.ui.QuartzTheme
  * opening is a page of its own (they're compared by identity).
  */
 sealed class Page {
+    /** Which page this is, for keeping its screens' saved state (scroll positions) while another is on top. */
+    val id = next++
+
+    private companion object {
+        var next = 0
+    }
+
     /** The weather page, at [place] ([com.tim.launcher.weather.Weather.ME] or a saved place's key). */
     class Weather(val place: String) : Page()
 
     /** Settings (or setup), starting at [start]; [widget]: the widget it was opened for, as changed here. */
     class Settings(val start: Route, widget: HomeWidget? = null) : Page() {
+        /** Not shown yet (a fresh Settings starts with an empty search; coming back to it keeps yours). */
+        var fresh = true
         /** The screens you've gone through, the one showing last (kept here so coming back finds it where it was). */
         var stack by mutableStateOf(listOf(start))
         var widget by mutableStateOf(widget)
@@ -74,26 +83,42 @@ object Pages {
 
     val shown: Page? get() = stack.lastOrNull()
 
+    /** Something open on the home card beside a page (a menu, a folder): back closes that first. Set by the home screen. */
+    var homeBusy by mutableStateOf(false)
+
+    /** Whether the home screen is in front (then opening a page needn't bring it forward). */
+    @Volatile
+    var homeResumed = false
+
     /** Shows [page]. From outside the home screen (another Quartz window), the home screen comes forward with it. */
     fun open(context: Context, page: Page) {
         val top = stack.lastOrNull()
         forward = true
         stack = if (top != null && top::class == page::class) stack.dropLast(1) + page else stack + page
-        if (context.activity() !is HomeActivity) {
-            context.startActivity(Intent(context, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (context.activity() !is HomeActivity && !homeResumed) {
+            // (No window animation: the page's own rise is the transition)
+            val quiet = android.app.ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle()
+            context.startActivity(Intent(context, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), quiet)
         }
     }
 
     /** Back: the page underneath, or the home screen. */
     fun close() {
         forward = false
+        leaving(stack.takeLast(1))
         stack = stack.dropLast(1)
     }
 
     /** Home: every page goes. */
     fun closeAll() {
         forward = false
+        leaving(stack)
         stack = emptyList()
+    }
+
+    /** Leaving setup unfinished: give it a minute before it comes back. */
+    private fun leaving(pages: List<Page>) {
+        if (pages.any { it is Page.Settings && it.stack.contains(Route.WIZARD) }) com.tim.launcher.settings.SetupNag.backedOut()
     }
 }
 
@@ -116,13 +141,19 @@ const val PAGE_OUT_MS = 260
 @Composable
 internal fun PageCard(page: Page, rise: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>, region: PaddingValues, card: CardStyle, onClose: () -> Unit) {
     val shape = RoundedCornerShape(CARD_RADIUS)
+    val back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    // Each page's saved state (scroll positions) is kept while another is on top of it
+    val saved = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Box(
         Modifier
             .fillMaxSize()
             .padding(region)
-            // A tap around the card closes it; nothing around it reaches what's underneath
-            .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }, onLongPress = { }, onDoubleTap = { }) }
+            // Nothing around the card reaches what's underneath
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { }, onDoubleTap = { }) }
             .windowInsetsPadding(WindowInsets.systemBars)
+            // A tap beside the card (not on the bars, nor just under it) goes back, as the back gesture would:
+            // a step back in Settings, or the page closes
+            .pointerInput(Unit) { detectTapGestures(onTap = { back?.onBackPressed() }) }
             .padding(horizontal = 10.dp)
             .padding(top = 6.dp, bottom = 8.dp),
     ) {
@@ -160,6 +191,7 @@ internal fun PageCard(page: Page, rise: Animatable<Float, androidx.compose.anima
                     },
                     label = "page",
                 ) { shown ->
+                  saved.SaveableStateProvider(shown.id) {
                     when (shown) {
                         is Page.Weather -> Box(Modifier.fillMaxSize().cardFill(card).cardOverlay(card)) {
                             com.tim.launcher.weather.WeatherPage(shown.place, card.onCard, onClose)
@@ -168,6 +200,7 @@ internal fun PageCard(page: Page, rise: Animatable<Float, androidx.compose.anima
                             SettingsPage(shown, onClose)
                         }
                     }
+                  }
                 }
               }
             }

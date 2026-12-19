@@ -53,12 +53,17 @@ class HomeActivity : ComponentActivity() {
         super.onResume()
         // Until setup is finished it comes back, at the step you were on (see SetupNag)
         val store = SettingsStore.get(this)
-        // (Not while it's already showing: coming back from a file picker or a permission, say)
-        val showing = Pages.stack.any { it is Page.Settings && it.setup }
-        if (!store[S.wizardDone] && !showing && SetupNag.due()) {
+        Pages.homeResumed = true
+        // (Not while a page is open: coming back from a file picker or a permission in Settings, say)
+        if (!store[S.wizardDone] && Pages.stack.isEmpty() && SetupNag.due()) {
             SetupNag.opened()
             SettingsActivity.open(this, wizard = true)
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Pages.homeResumed = false
     }
 
     // App widgets update while the home screen is on screen

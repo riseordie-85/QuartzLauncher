@@ -762,6 +762,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         if (pageNow != null) {
             lastPage = pageNow
             drawerOpen = false
+            // The drawer beside the home card starts fresh under it (its search lets go of the keyboard)
+            if (twoCardsNow) paneReset++
             pageRise.animateTo(1f, tween(PAGE_IN_MS, easing = FastOutSlowInEasing))
         } else {
             pageRise.animateTo(0f, tween(PAGE_OUT_MS, easing = FastOutSlowInEasing))
@@ -772,13 +774,11 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     val pageCovers by remember { derivedStateOf { pageRise.value >= 1f } }
 
     LaunchedEffect(homeTick) {
-        // Home closes the pages first
-        if (homeTick > 0 && Pages.shown != null) {
-            Pages.closeAll()
-            return@LaunchedEffect
-        }
+        // Home closes the pages (and anything open beside them) before it goes to your home page
+        val hadPage = homeTick > 0 && Pages.shown != null
+        if (hadPage) Pages.closeAll()
         // Pressing Home while already home, with nothing open, returns to your home page
-        if (homeTick > 0 && !drawerOpen && !panelOpen && !menuOpen && !overviewOpen && !widgetPicker && drag.widgetMenu == null && drag.resizing == null) vm.goHome()
+        if (homeTick > 0 && !hadPage && !drawerOpen && !panelOpen && !menuOpen && !overviewOpen && !widgetPicker && drag.widgetMenu == null && drag.resizing == null) vm.goHome()
         if (homeTick > 0) paneReset++
         drawerOpen = false
         panelOpen = false
@@ -802,8 +802,12 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         drag.appMenu = null
         drag.resizing = null
     }
+    // Something open on the home card (beside a page, unfolded): back closes that first, not the page
+    val homeBusy = drawerOpen || panelOpen || menuOpen || openFolder != null || overviewOpen || widgetPicker ||
+        drag.widgetMenu != null || drag.appMenu != null || drag.resizing != null
+    SideEffect { Pages.homeBusy = homeBusy }
     // Back closes a page (its own screens go back first: their handlers come after this one)
-    BackHandler(enabled = pageNow != null) { Pages.close() }
+    BackHandler(enabled = pageNow != null && !homeBusy) { Pages.close() }
 
     // Hold a dragged icon over the middle of another for a moment to make a folder. Pause anywhere else and the
     // icons slide over to make room for it.
