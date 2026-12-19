@@ -52,6 +52,9 @@ import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -344,9 +347,20 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
                     if (tint != null && !beside) {
                         // (the black bar stays black as it grows into a card, then the card's colors come through)
                         val a = 1f - if (entry is PageFrom.TopBar) phase(rise.value, 0.45f, 0.4f) else phase(rise.value, 0.08f, 0.42f)
-                        // (From the top bar, the page's own black bar is left showing, so its words change over in place)
-                        val top = if (entry is PageFrom.TopBar) (12 + 56).dp.toPx() else 0f
-                        if (a > 0f) drawRect(tint.copy(alpha = tint.alpha * a), topLeft = Offset(0f, top), size = Size(size.width, (size.height - top).coerceAtLeast(0f)))
+                        if (a > 0f) {
+                            val color = tint.copy(alpha = tint.alpha * a)
+                            if (entry is PageFrom.TopBar) {
+                                // Everything but the page's own black bar, so its words change over in place (and the
+                                // corners around the bar are black too, with no lighter notches)
+                                val m = 12.dp.toPx()
+                                val bar = Path().apply {
+                                    addRoundRect(RoundRect(Rect(m, m, size.width - m, m + 56.dp.toPx()), CornerRadius(18.dp.toPx())))
+                                }
+                                clipPath(bar, ClipOp.Difference) { drawRect(color) }
+                            } else {
+                                drawRect(color)
+                            }
+                        }
                     }
                 }
                 // (Taps on the card itself are the page's)
