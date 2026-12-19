@@ -179,7 +179,7 @@ private fun WeatherBody(startKey: String) {
                 }
             }
             Spacer(Modifier.width(6.dp))
-            RoundButton(Icons.Rounded.Refresh, if (busy) "Updating" else "Update", { Weather.refreshPlace(context, key, force = true) }, tint = Q.OnAccent)
+            RoundButton(Icons.Rounded.Refresh, if (busy) "Updating" else "Update", tint = Q.OnAccent) { Weather.refreshPlace(context, key, force = true) }
           }
         }
 
@@ -276,7 +276,7 @@ private fun WeatherBody(startKey: String) {
 }
 
 @Composable
-private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, tint: Color = Q.Text) {
+private fun RoundButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color = Q.Text, onClick: () -> Unit) {
     Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = label, tint = tint)
     }
