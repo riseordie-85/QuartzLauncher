@@ -344,7 +344,9 @@ internal fun PageCard(page: Page, entry: PageFrom?, rise: Animatable<Float, Anim
                     if (tint != null && !beside) {
                         // (the black bar stays black as it grows into a card, then the card's colors come through)
                         val a = 1f - if (entry is PageFrom.TopBar) phase(rise.value, 0.45f, 0.4f) else phase(rise.value, 0.08f, 0.42f)
-                        if (a > 0f) drawRect(tint.copy(alpha = tint.alpha * a))
+                        // (From the top bar, the page's own black bar is left showing, so its words change over in place)
+                        val top = if (entry is PageFrom.TopBar) (12 + 56).dp.toPx() else 0f
+                        if (a > 0f) drawRect(tint.copy(alpha = tint.alpha * a), topLeft = Offset(0f, top), size = Size(size.width, (size.height - top).coerceAtLeast(0f)))
                     }
                 }
                 // (Taps on the card itself are the page's)

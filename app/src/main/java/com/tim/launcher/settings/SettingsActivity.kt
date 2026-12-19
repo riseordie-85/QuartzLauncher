@@ -22,6 +22,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.tim.launcher.ui.Q
@@ -105,7 +108,11 @@ internal fun SettingsPage(page: com.tim.launcher.Page.Settings, onClose: () -> U
     }
     val stack = page.stack
     val editing = page.editing ?: type.primary
+    // Each screen's title, for the bar (as the screen gives it; until then, its usual name)
+    val titles = remember { androidx.compose.runtime.mutableStateMapOf<Route, String>() }
     fun go(route: Route) {
+        // (a screen opened again, another tab say, gives its own title afresh)
+        titles.remove(route)
         page.stack = page.stack + route
     }
     fun back() {
@@ -173,10 +180,18 @@ internal fun SettingsPage(page: com.tim.launcher.Page.Settings, onClose: () -> U
     // How far left the screen behind waits while you swipe (as it would slide in)
     fun waiting(width: Float) = -width / 3f * (1f - 0.2f * peek)
 
-    // Each screen's title, for the bar (as the screen gives it; until then, its usual name)
-    val titles = remember { androidx.compose.runtime.mutableStateMapOf<Route, String>() }
+    // The bar keeps the title it has until the new screen gives its own (so it changes over once), falling back to
+    // the screen's usual name if it doesn't
+    var barTitle by remember { mutableStateOf(stack.last().title) }
+    val reported = titles[stack.last()]
+    SideEffect { if (reported != null && barTitle != reported) barTitle = reported }
+    val showing = stack.last()
+    LaunchedEffect(showing) {
+        delay(300)
+        if (titles[showing] == null) barTitle = showing.title
+    }
     Column(Modifier.fillMaxSize()) {
-    SettingsBar(page, titles[stack.last()] ?: stack.last().title, show = stack.last() != Route.WIZARD)
+    SettingsBar(page, barTitle, show = showing != Route.WIZARD)
     Box(Modifier.weight(1f).fillMaxWidth()) {
         val under = stack.getOrNull(stack.size - 2)
         if (peeking && under != null && under != Route.WIZARD) {
@@ -266,6 +281,9 @@ private val Route.title: String
 @Composable
 private fun SettingsBar(page: com.tim.launcher.Page.Settings, title: String, show: Boolean) {
     val grow = remember { Animatable(if (page.grown && show) 1f else 0f) }
+    // The room it takes (it gives it up for setup, and takes it back after, smoothly)
+    val room = remember { Animatable(if (show) 1f else 0f) }
+    LaunchedEffect(show) { room.animateTo(if (show) 1f else 0f, tween(300, easing = FastOutSlowInEasing)) }
     LaunchedEffect(show) {
         if (show) {
             // (a moment after the card has started to come in)
@@ -276,11 +294,16 @@ private fun SettingsBar(page: com.tim.launcher.Page.Settings, title: String, sho
             grow.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
         }
     }
-    if (!show && grow.value == 0f) return
+    if (!show && grow.value == 0f && room.value == 0f) return
     val color = Q.Accent
     Box(
         Modifier
             .fillMaxWidth()
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val p = measurable.measure(constraints)
+                layout(p.width, (p.height * room.value).toInt()) { p.place(0, 0) }
+            }
             .padding(start = 12.dp, end = 12.dp, top = 12.dp)
             .height(56.dp)
             .drawBehind {

@@ -779,11 +779,11 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             // The drawer beside the home card starts fresh under it (its search lets go of the keyboard)
             if (twoCardsNow) paneReset++
             // (Unrolling from the top bar takes longer, so you see the bar grow into the card)
-            val slow = Pages.stack.firstOrNull()?.from is PageFrom.TopBar
+            val slow = !twoCardsNow && Pages.stack.firstOrNull()?.from is PageFrom.TopBar
             pageRise.animateTo(1f, tween(if (slow) PAGE_UNROLL_MS else PAGE_IN_MS, easing = FastOutSlowInEasing))
             drawerOpen = false
         } else {
-            val slow = lastBottom?.from is PageFrom.TopBar
+            val slow = !twoCardsNow && lastBottom?.from is PageFrom.TopBar
             pageRise.animateTo(0f, tween(if (slow) PAGE_ROLL_UP_MS else PAGE_OUT_MS, easing = FastOutSlowInEasing))
             lastPage = null
             Pages.back = 0f
@@ -937,8 +937,13 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         val m = moveFor(settledPosture, screen.posture)
         if (m == null) {
             settledPosture = screen.posture
+            // (nothing half-turned left behind)
+            foldMove = null
+            folding.snapTo(1f)
             return@LaunchedEffect
         }
+        // (the long-press menu doesn't hang over the cards as they move)
+        menuOpen = false
         foldMove = m
         folding.snapTo(0f)
         settledPosture = screen.posture
