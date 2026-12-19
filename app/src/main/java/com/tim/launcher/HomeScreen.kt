@@ -61,6 +61,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalConfiguration
@@ -552,10 +553,16 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
 
     // Declared before `look`, whose onSwipePast calls it (local functions aren't visible before their declaration)
     fun run(action: GestureAction) {
+        // (A page over the home card has the screen: its gestures are its own)
+        if (Pages.shown != null && !twoCardsNow) return
         when (action) {
             GestureAction.NONE -> Unit
             GestureAction.APP_DRAWER, GestureAction.SEARCH -> when {
-                twoCardsNow -> searchRequest++
+                twoCardsNow -> {
+                    // A page in the drawer's half makes way for the drawer
+                    Pages.close()
+                    searchRequest++
+                }
                 else -> {
                     drawerSearch = action == GestureAction.SEARCH
                     drawerOpen = true
@@ -739,7 +746,29 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
 
     var hintSeen by remember { mutableStateOf(prefs.getBoolean(Prefs.HINT_SEEN, false)) }
 
+    // A page (the weather, ...) on its own card: it rises over the home card, or beside it in the drawer's half
+    val pageRise = remember { Animatable(if (Pages.shown != null) 1f else 0f) }
+    var lastPage by remember { mutableStateOf(Pages.shown) }
+    val pageNow = Pages.shown
+    LaunchedEffect(pageNow) {
+        if (pageNow != null) {
+            lastPage = pageNow
+            drawerOpen = false
+            pageRise.animateTo(1f, tween(PAGE_IN_MS, easing = FastOutSlowInEasing))
+        } else {
+            pageRise.animateTo(0f, tween(PAGE_OUT_MS, easing = FastOutSlowInEasing))
+            lastPage = null
+        }
+    }
+    // Fully over the home card: the home card underneath needn't draw, and its widgets hold still
+    val pageCovers by remember { derivedStateOf { pageRise.value >= 1f } }
+
     LaunchedEffect(homeTick) {
+        // Home closes a page first
+        if (homeTick > 0 && Pages.shown != null) {
+            Pages.close()
+            return@LaunchedEffect
+        }
         // Pressing Home while already home, with nothing open, returns to your home page
         if (homeTick > 0 && !drawerOpen && !panelOpen && !menuOpen && !overviewOpen && !widgetPicker && drag.widgetMenu == null && drag.resizing == null) vm.goHome()
         if (homeTick > 0) paneReset++
@@ -765,6 +794,8 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
         drag.appMenu = null
         drag.resizing = null
     }
+    // Back closes a page (its own screens go back first: their handlers come after this one)
+    BackHandler(enabled = pageNow != null) { Pages.close() }
 
     // Hold a dragged icon over the middle of another for a moment to make a folder. Pause anywhere else and the
     // icons slide over to make room for it.
@@ -893,7 +924,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                 }
             }
             .onRightClick(behind = true) {
-                if (!drawerOpen && openFolder == null && !overviewOpen && !menuOpen && !widgetPicker && drag.widgetMenu == null && drag.appMenu == null) {
+                if (Pages.shown == null && !drawerOpen && openFolder == null && !overviewOpen && !menuOpen && !widgetPicker && drag.widgetMenu == null && drag.appMenu == null) {
                     drag.resizing = null
                     menuOpen = true
                 }
@@ -903,6 +934,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                     onTap = { drag.resizing = null },
                     onDoubleTap = { run(store[S.gesture(GestureSlot.DOUBLE_TAP)]) },
                     onLongPress = {
+                        if (Pages.shown != null && !twoCardsNow) return@detectTapGestures
                         menuOpen = true
                         if (!hintSeen) {
                             hintSeen = true
@@ -935,7 +967,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
 
         // Covered by the drawer or the page overview: the widgets underneath hold still
         CompositionLocalProvider(
-            LocalWidgetsPaused provides (drawerOpen || overviewOpen),
+            LocalWidgetsPaused provides (drawerOpen || overviewOpen || (pageCovers && !twoCards)),
             LocalDrawerProgress provides progress,
             LocalDrawerClosing provides isClosing,
         ) {
@@ -944,7 +976,12 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                 // animation doesn't recompose the home screen every frame)
                 Modifier.fillMaxSize().graphicsLayer {
                     // (closing, it's simply there underneath as the drawer shrinks away)
-                    alpha = if (closing) 1f else 1f - phase(if (drag.active) 0f else swap.value, 0.4f, 0.05f)
+                    alpha = when {
+                        // (a page fully over it: not drawn; the moment it starts to go, the home card is back under it)
+                        !twoCards && pageRise.value >= 1f -> 0f
+                        closing -> 1f
+                        else -> 1f - phase(if (drag.active) 0f else swap.value, 0.4f, 0.05f)
+                    }
                 },
             ) {
                 CompositionLocalProvider(LocalCardRegion provides homeRegion) {
@@ -960,10 +997,20 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                 LocalDrawerProgress provides { 1f },
                 LocalDrawerClosing provides { false },
             ) {
-                AppDrawer(
-                    vm, drag, drawerLookFor(paneLook = true), startWithSearch = false, onClose = { },
-                    pane = true, searchRequest = searchRequest, reset = paneReset,
-                )
+                // A page coming up in the drawer's half: the drawer card sinks back and fades under it
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        val p = pageRise.value
+                        alpha = 1f - phase(p, 0f, 0.7f)
+                        scaleX = 1f - 0.04f * p
+                        scaleY = 1f - 0.04f * p
+                    },
+                ) {
+                    AppDrawer(
+                        vm, drag, drawerLookFor(paneLook = true), startWithSearch = false, onClose = { },
+                        pane = true, searchRequest = searchRequest, reset = paneReset,
+                    )
+                }
             }
         }
 
@@ -982,6 +1029,12 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
                     AppDrawer(vm, drag, drawerLookFor(), startWithSearch = drawerSearch, onClose = { drawerOpen = false })
                 }
             }
+        }
+
+        // A page on its own card: over the home card, or beside it in the drawer's half (there while it goes away too)
+        val page = pageNow ?: lastPage
+        if (page != null) {
+            PageCard(page, pageRise, if (twoCards) drawerRegion else PaddingValues(0.dp), card, onClose = { Pages.close() })
         }
 
         openFolder?.let { (id, ref) ->

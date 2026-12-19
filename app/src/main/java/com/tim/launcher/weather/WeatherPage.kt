@@ -1,15 +1,5 @@
 package com.tim.launcher.weather
 
-import android.content.Context
-import android.content.Intent
-import android.graphics.Color as AColor
-import android.os.Build
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -88,7 +78,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.tim.launcher.quietTransitions
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -122,113 +111,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-/** Quartz's weather page: everything about the weather at one of your places, opened from a weather widget. */
-class WeatherActivity : ComponentActivity() {
-    /** Plays the card's way out, then finishes (set once the card is showing). */
-    private var leave: (() -> Unit)? = null
-    private var leaving = false
-
-    /** Closing plays the card's way out first: it fades back into the home screen. */
-    override fun finish() {
-        val out = leave
-        if (out != null && !leaving) {
-            leaving = true
-            out()
-        } else {
-            super.finish()
-            quietTransitions()
-        }
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        quietTransitions()
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            window.setBackgroundBlurRadius((48 * resources.displayMetrics.density).toInt())
-        }
-        val start = intent.getStringExtra(EXTRA_PLACE) ?: Weather.ME
-        // The home card's look: the weather sits on a card in its colors, over the blurred home screen
-        val store = SettingsStore.get(this)
-        val dm = resources.displayMetrics
-        val overlayOn = store[S.cardOverlay] && com.tim.launcher.wallpaper.WallCache.isActive(this)
-        com.tim.launcher.CardStyle.phoneDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val base = com.tim.launcher.CardStyle.of(store, com.tim.launcher.WallPalette.saved(this) ?: emptyList())
-        Q.useAccent(base.secondary)
-        setContent {
-            QuartzTheme {
-                BackHandler { finish() }
-                // The background overlay, as on the home card (picked up once its blurred copy is ready)
-                val gen = com.tim.launcher.wallpaper.WallCache.generation
-                val overlayGlass = remember(gen) {
-                    val blur = store[S.cardOverlayBlur].amount
-                    if (overlayOn) com.tim.launcher.wallpaper.WallCache.glass(this, dm.widthPixels, dm.heightPixels, blur, full = blur == 0f)?.takeIf { it.blurred == (blur > 0f) } else null
-                }
-                val card = base.copy(overlay = overlayGlass, overlayAlpha = com.tim.launcher.overlayAlpha(store[S.cardOverlayOpacity]))
-                // Everything fades in over the home screen (whose surround is the same); closing, the reverse
-                val rise = remember { Animatable(0f) }
-                LaunchedEffect(Unit) { rise.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
-                val scope = rememberCoroutineScope()
-                SideEffect {
-                    leave = {
-                        scope.launch {
-                            rise.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
-                            finish()
-                        }
-                    }
-                }
-                val shape = RoundedCornerShape(com.tim.launcher.CARD_RADIUS)
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = rise.value }) {
-                    // Around the card: the wallpaper blurred and tinted, as on the home screen
-                    com.tim.launcher.CardSurround()
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.systemBars)
-                            .padding(horizontal = 10.dp)
-                            .padding(top = 6.dp, bottom = 8.dp)
-                            .graphicsLayer {
-                                val p = rise.value
-                                alpha = p
-                                translationY = (1f - p) * 40.dp.toPx()
-                                scaleX = 0.96f + 0.04f * p
-                                scaleY = 0.96f + 0.04f * p
-                            }
-                            .then(if (card.shadow) Modifier.shadow(24.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
-                            .clip(shape)
-                            .cardFill(card)
-                            .cardOverlay(card),
-                    ) {
-                        WeatherPage(start, card.onCard) { finish() }
-                    }
-                }
-            }
-        }
-    }
-
-    companion object {
-        private const val EXTRA_PLACE = "place"
-
-        /** Opens the weather page at [key] ([Weather.ME] or a saved place's key). */
-        fun open(context: Context, key: String = Weather.ME) {
-            context.startActivity(
-                Intent(context, WeatherActivity::class.java).putExtra(EXTRA_PLACE, key).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
-    }
-}
-
 private val Card = RoundedCornerShape(22.dp)
 
 /** The panels on the weather card: darker than the card, so white text reads whatever its colors. */
 private val Panel = Color(0x66000000)
 private val PanelStrong = Color(0xB3000000)
 
+/** Quartz's weather page: everything about the weather at one of your places, on a card in the launcher (see [com.tim.launcher.PageCard]). */
 @Composable
-private fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
+internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
     val context = LocalContext.current
     val store = remember { SettingsStore.get(context) }
     remember { Weather.loadCache(context); true }

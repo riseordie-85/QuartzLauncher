@@ -73,7 +73,6 @@ import com.tim.launcher.settings.SettingsStore
 import com.tim.launcher.settings.TopBar
 import com.tim.launcher.wallpaper.WallCache
 import com.tim.launcher.weather.Weather
-import com.tim.launcher.weather.WeatherActivity
 import com.tim.launcher.weather.WeatherText
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -500,7 +499,7 @@ fun CardTopBar(bar: TopBar, onSearch: () -> Unit, onBounds: (Rect) -> Unit = {},
             .background(Color.Black)
             .then(
                 when {
-                    weather -> Modifier.clickable { WeatherActivity.open(context) }
+                    weather -> Modifier.clickable { Pages.open(context, Page.Weather(com.tim.launcher.weather.Weather.ME)) }
                     search -> Modifier.clickable(onClick = onSearch)
                     else -> Modifier
                 },

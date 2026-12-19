@@ -597,7 +597,7 @@ private fun widgetTap(context: Context, widget: HomeWidget) {
     }
     // Every weather widget opens the weather page, at its place
     if (kind.weather) {
-        com.tim.launcher.weather.WeatherActivity.open(context, widget.place.ifEmpty { Weather.ME })
+        Pages.open(context, Page.Weather(widget.place.ifEmpty { Weather.ME }))
         return
     }
     runCatching {

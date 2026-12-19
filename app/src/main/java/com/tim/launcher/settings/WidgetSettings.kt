@@ -270,7 +270,7 @@ private fun ThisWidget(widget: com.tim.launcher.HomeWidget, onChange: ((com.tim.
                                 open = null
                             }
                         }
-                        Choice("Add a place…", null, false) { com.tim.launcher.weather.WeatherActivity.open(context, key.ifEmpty { Weather.ME }) }
+                        Choice("Add a place…", null, false) { com.tim.launcher.Pages.open(context, com.tim.launcher.Page.Weather(key.ifEmpty { Weather.ME })) }
                     }
                 }
                 RowDivider()
