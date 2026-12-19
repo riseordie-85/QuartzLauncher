@@ -53,10 +53,10 @@ class HomeActivity : ComponentActivity() {
         super.onResume()
         // Until setup is finished it comes back, at the step you were on (see SetupNag)
         val store = SettingsStore.get(this)
-        if (!store[S.wizardDone] && SetupNag.due()) {
+        // (Not while it's already showing: coming back from a file picker or a permission, say)
+        val showing = Pages.stack.any { it is Page.Settings && it.setup }
+        if (!store[S.wizardDone] && !showing && SetupNag.due()) {
             SetupNag.opened()
-            // A setup window left behind (Android brought the home screen forward, say) is replaced, not doubled
-            SetupNag.current?.get()?.takeIf { !it.isFinishing }?.finish()
             SettingsActivity.open(this, wizard = true)
         }
     }

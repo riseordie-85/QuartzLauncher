@@ -440,30 +440,6 @@ fun android.app.Activity.quietTransitions() {
 }
 
 /**
- * What's around the card on Settings and the weather page, the same as on the home screen: the wallpaper blurred as
- * much as you chose, under your light or dark tint. (With another app's wallpaper, which Quartz can't draw, the
- * frosted home screen behind shows under the tint instead.)
- */
-@Composable
-fun CardSurround() {
-    val context = LocalContext.current
-    val store = remember { SettingsStore.get(context) }
-    val active = remember { WallCache.isActive(context) }
-    val blur = store[S.cardBlur].amount
-    val tint = cardTint(store[S.cardTint], store[S.cardTintLevel].amount)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = constraints.maxWidth
-        val h = constraints.maxHeight
-        val gen = WallCache.generation
-        // (Unblurred, it's the full-size copy, so it's as sharp as the home screen's)
-        val glass = remember(gen, blur, active, w, h) {
-            if (active) WallCache.glass(context, w, h, blur, full = blur == 0f)?.takeIf { it.blurred == (blur > 0f) } else null
-        }
-        CardBackdrop(glass, tint)
-    }
-}
-
-/**
  * The black bar across the top of the card: search, the weather, or both. Tapping the weather opens the weather
  * page; tapping search opens the drawer ready to type.
  */

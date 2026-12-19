@@ -523,9 +523,17 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             if (upright) ActivityInfo.SCREEN_ORIENTATION_NOSENSOR else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
     }
 
-    // Pick up a layout imported from another device while Settings was open
+    // Pick up a layout imported from another device while Settings was open (from a file picker, say)
     // (then re-apply this screen's grid setting, in case the file's grid differs and the setting itself didn't change)
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        vm.reloadIfChanged()
+        vm.setGrid(store[S.gridCols, gridScope], store[S.gridRows, gridScope])
+        vm.addPendingWidgets()
+    }
+    // ...and as Settings or setup closes (they're inside the launcher, so there's no coming back to it)
+    val pagesOpen = Pages.stack.size
+    LaunchedEffect(pagesOpen) {
+        if (pagesOpen > 0) return@LaunchedEffect
         vm.reloadIfChanged()
         vm.setGrid(store[S.gridCols, gridScope], store[S.gridRows, gridScope])
         vm.addPendingWidgets()
@@ -560,7 +568,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
             GestureAction.APP_DRAWER, GestureAction.SEARCH -> when {
                 twoCardsNow -> {
                     // A page in the drawer's half makes way for the drawer
-                    Pages.close()
+                    Pages.closeAll()
                     searchRequest++
                 }
                 else -> {
@@ -746,7 +754,7 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
 
     var hintSeen by remember { mutableStateOf(prefs.getBoolean(Prefs.HINT_SEEN, false)) }
 
-    // A page (the weather, ...) on its own card: it rises over the home card, or beside it in the drawer's half
+    // A page (Settings, the weather) on its own card: it rises over the home card, or beside it in the drawer's half
     val pageRise = remember { Animatable(if (Pages.shown != null) 1f else 0f) }
     var lastPage by remember { mutableStateOf(Pages.shown) }
     val pageNow = Pages.shown
@@ -764,9 +772,9 @@ fun HomeScreen(activity: Activity, homeTick: Int, vm: HomeViewModel = viewModel(
     val pageCovers by remember { derivedStateOf { pageRise.value >= 1f } }
 
     LaunchedEffect(homeTick) {
-        // Home closes a page first
+        // Home closes the pages first
         if (homeTick > 0 && Pages.shown != null) {
-            Pages.close()
+            Pages.closeAll()
             return@LaunchedEffect
         }
         // Pressing Home while already home, with nothing open, returns to your home page

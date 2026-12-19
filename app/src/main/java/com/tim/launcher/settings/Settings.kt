@@ -555,7 +555,6 @@ fun SettingsStore.ensureWidgetAccent() {
 object SetupNag {
     private var lastOpened = 0L
     private var backedOutAt = -60_000L
-    var current: java.lang.ref.WeakReference<android.app.Activity>? = null
 
     fun due(): Boolean {
         val now = android.os.SystemClock.elapsedRealtime()

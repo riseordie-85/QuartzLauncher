@@ -84,7 +84,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Settings and setup: a frosted sheet over the wallpaper -->
+        <!-- Hands over to Settings inside the launcher (the Quartz Settings shortcut opens this) -->
         <activity
             android:name=".settings.SettingsActivity"
             android:exported="false"
