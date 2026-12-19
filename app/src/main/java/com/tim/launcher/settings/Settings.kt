@@ -1,5 +1,7 @@
 package com.tim.launcher.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -459,9 +461,19 @@ class SettingsStore private constructor(context: Context) {
     }
 
     private fun put(k: String, v: String) {
+        if (values[k] != v) {
+            lastChanged = k.substringAfter('/')
+            changes++
+        }
         values[k] = v
         prefs.edit().putString(k, v).apply()
     }
+
+    /** Counts changes (the last one's setting id in [lastChanged]): the home screen beside Settings shows what changed. */
+    var changes by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+    var lastChanged: String? = null
+        private set
 
     // ---- Profiles ----
 

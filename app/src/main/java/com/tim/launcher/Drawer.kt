@@ -606,15 +606,26 @@ private fun TabRail(
         if (shortcuts.isNotEmpty()) {
             if (tabs.isNotEmpty() || canAdd) Spacer(Modifier.height(28.dp))
             shortcuts.forEachIndexed { k, app ->
+                // Quartz Settings gives a spin as Settings slides in over the drawer
+                val spin = remember { androidx.compose.animation.core.Animatable(0f) }
+                val spinScope = rememberCoroutineScope()
                 Box(
                     slideIn(tabs.size + 1 + k)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { onShortcut(app) }
+                        .clickable {
+                            if (app.key == StarterApps.QUARTZ_SETTINGS) {
+                                spinScope.launch {
+                                    spin.snapTo(0f)
+                                    spin.animateTo(1f, androidx.compose.animation.core.tween(PAGE_IN_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                                }
+                            }
+                            onShortcut(app)
+                        }
                         .padding(vertical = 7.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    StyledIcon(app, 36.dp, contentDescription = app.label)
+                    StyledIcon(app, 36.dp, contentDescription = app.label, modifier = Modifier.graphicsLayer { rotationZ = spin.value * 180f })
                 }
             }
         }

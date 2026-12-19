@@ -452,6 +452,7 @@ fun CardTopBar(bar: TopBar, onSearch: () -> Unit, onBounds: (Rect) -> Unit = {},
     val search = bar.search && !searchBeside
     val weather = bar.weather
     val words = store[S.topBarWords].trim().takeIf { bar.words && it.isNotEmpty() }
+    var barRect by remember { mutableStateOf(Rect.Zero) }
     val today by produceState(LocalDate.now()) {
         while (true) {
             val next = LocalDate.now().plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -470,12 +471,20 @@ fun CardTopBar(bar: TopBar, onSearch: () -> Unit, onBounds: (Rect) -> Unit = {},
             .fillMaxWidth()
             .padding(start = 12.dp, end = 12.dp, top = 12.dp)
             .height(56.dp)
-            .onGloballyPositioned { onBounds(it.boundsInRoot()) }
+            .onGloballyPositioned {
+                barRect = it.boundsInRoot()
+                onBounds(barRect)
+            }
+            .pulse(PulsePart.TOP_BAR, 0.04f)
             .clip(RoundedCornerShape(18.dp))
             .background(Color.Black)
             .then(
                 when {
-                    weather -> Modifier.clickable { Pages.open(context, Page.Weather(com.tim.launcher.weather.Weather.ME)) }
+                    weather -> Modifier.clickable {
+                        // The weather page unrolls down from this bar
+                        Pages.next = PageFrom.TopBar(barRect)
+                        Pages.open(context, Page.Weather(com.tim.launcher.weather.Weather.ME))
+                    }
                     search -> Modifier.clickable(onClick = onSearch)
                     else -> Modifier
                 },

@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -348,7 +350,10 @@ fun WeatherIcon(name: String, motion: Boolean, modifier: Modifier) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val playing = motion && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && !LocalWidgetsPaused.current
     val progress by animateLottieCompositionAsState(composition, iterations = LottieConstants.IterateForever, isPlaying = playing)
-    LottieAnimation(composition, { if (motion) progress else 0.25f }, modifier, dynamicProperties = tint)
+    // (On a widget: where it is, for the weather page's icon to fly out of)
+    val spot = LocalIconSpot.current
+    val placed = if (spot != null) modifier.onGloballyPositioned { spot.report(it.boundsInRoot()) } else modifier
+    LottieAnimation(composition, { if (motion) progress else 0.25f }, placed, dynamicProperties = tint)
 }
 
 /**

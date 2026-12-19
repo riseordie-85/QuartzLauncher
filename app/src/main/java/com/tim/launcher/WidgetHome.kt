@@ -180,6 +180,10 @@ private fun WidgetOnGrid(widget: HomeWidget, anchor: Int, block: Block, cellW: D
     val col by animateFloatAsState(shown.c.toFloat(), if (glide) spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow) else snap(), label = "col")
     val row by animateFloatAsState(shown.r.toFloat(), if (glide) spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow) else snap(), label = "row")
     var origin by remember { mutableStateOf(Offset.Zero) }
+    val sink = LocalHomeSink.current
+    // Where its weather icon is, and its panel's color: the weather page grows out of them
+    val iconSpot = remember(widget.kind, widget.w, widget.h) { IconSpot() }
+    val panelColor by androidx.compose.runtime.rememberUpdatedState(LocalHomeLook.current.panel)
 
     var boxSize by remember { mutableStateOf(Size.Zero) }
     val appWidget = widget.kind == WidgetKind.ANDROID
@@ -190,7 +194,14 @@ private fun WidgetOnGrid(widget: HomeWidget, anchor: Int, block: Block, cellW: D
     val gestures = if (resizing || appWidget) Modifier else Modifier
         .pointerInput(widget.id, widget.kind, widget.opens, anchor) {
             detectTapGestures(
-                onTap = { widgetTap(context, widget) },
+                onTap = {
+                    // A weather widget's page grows out of it
+                    if (widget.kind.weather) {
+                        val pad = WIDGET_PAD.toPx()
+                        Pages.next = PageFrom.Widget(androidx.compose.ui.geometry.Rect(origin, boxSize).deflate(pad), panelColor, iconSpot.rect)
+                    }
+                    widgetTap(context, widget)
+                },
                 onLongPress = { }, // long press belongs to moving it
             )
         }
@@ -229,6 +240,9 @@ private fun WidgetOnGrid(widget: HomeWidget, anchor: Int, block: Block, cellW: D
                 origin = it.boundsInRoot().topLeft
                 boxSize = Size(it.size.width.toFloat(), it.size.height.toFloat())
             }
+            // (sinking as a page comes up over it; a pulse when widget settings change beside it)
+            .sink(sink) { if (boxSize.width > 0f) origin + Offset(boxSize.width / 2f, boxSize.height / 2f) else null }
+            .pulse(PulsePart.WIDGETS, 0.05f)
             .alpha(if (carried) 0f else 1f)
             .onRightClick(enabled = !resizing) { drag.widgetMenu = widget.id }
             .then(gestures),
@@ -256,7 +270,9 @@ private fun WidgetOnGrid(widget: HomeWidget, anchor: Int, block: Block, cellW: D
                 onCancel = { drag.cancel() },
             )
         } else {
-            WidgetView(widget.kind, Modifier.fillMaxSize().padding(WIDGET_PAD), place = widget.place, place2 = widget.place2, bigIcon = widget.bigIcon)
+            androidx.compose.runtime.CompositionLocalProvider(LocalIconSpot provides iconSpot) {
+                WidgetView(widget.kind, Modifier.fillMaxSize().padding(WIDGET_PAD), place = widget.place, place2 = widget.place2, bigIcon = widget.bigIcon)
+            }
         }
         if (resizing) {
             val density = LocalDensity.current

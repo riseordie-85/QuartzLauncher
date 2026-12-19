@@ -3,7 +3,20 @@ package com.tim.launcher.settings
 import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -84,49 +97,107 @@ internal fun SettingsPage(page: com.tim.launcher.Page.Settings, onClose: () -> U
             onClose()
         }
     }
-    // (Only while it's the page on top, and nothing on the home card beside it is open)
-    BackHandler(enabled = com.tim.launcher.Pages.shown === page && !com.tim.launcher.Pages.homeBusy) { back() }
+    // Back follows your finger: the screen shrinks and slides toward the edge, the one before it showing behind,
+    // and lets go if you change your mind. (On the first screen, the whole card does that instead: see Pages.)
+    // Only while it's the page on top, and nothing on the home card beside it is open.
+    var peek by remember { mutableFloatStateOf(0f) }
+    var peekEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+    var peeking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val top = com.tim.launcher.Pages.shown === page && !com.tim.launcher.Pages.homeBusy
+    PredictiveBackHandler(enabled = top && page.stack.size > 1) { events ->
+        try {
+            peeking = true
+            events.collect { e ->
+                peekEdge = e.swipeEdge
+                peek = e.progress
+            }
+            // Gone back: the screens slide as usual from where your finger left them
+            peeking = false
+            back()
+            scope.launch { animate(peek, 0f, animationSpec = tween(360, easing = FastOutSlowInEasing)) { v, _ -> peek = v } }
+        } catch (e: CancellationException) {
+            scope.launch {
+                animate(peek, 0f, animationSpec = tween(220)) { v, _ -> peek = v }
+                peeking = false
+            }
+            throw e
+        }
+    }
+    val ctx = SettingsContext(
+        store, type, editing, onEditing = { page.editing = it }, go = { go(it) }, back = { back() },
+        widget = page.widget, onWidget = { page.widget = it },
+    )
 
-    AnimatedContent(
-        targetState = stack,
-        transitionSpec = {
-            // A new screen slides in from the right over the one it came from (which drifts left and fades); going
-            // back, the reverse
-            val forward = targetState.size >= initialState.size
-            val spec = tween<IntOffset>(360, easing = FastOutSlowInEasing)
-            ((slideInHorizontally(spec) { if (forward) it else -it / 3 } + fadeIn(tween(240))) togetherWith
-                (slideOutHorizontally(spec) { if (forward) -it / 3 else it } + fadeOut(tween(240))))
-                // The screen sliding over the other is drawn on top (going back, that's the one leaving)
-                .apply { targetContentZIndex = if (forward) 1f else -1f }
-        },
-        label = "settings",
-    ) { s ->
-        val ctx = SettingsContext(
-            store, type, editing, onEditing = { page.editing = it }, go = { go(it) }, back = { back() },
-            widget = page.widget, onWidget = { page.widget = it },
-        )
-        // Each screen has the card's own color, so the one under it doesn't show through as they slide
-        Box(Modifier.fillMaxSize().background(com.tim.launcher.CardDrawerColor)) {
-            when (s.last()) {
-                Route.MAIN -> MainSettings(ctx)
-                Route.HOME -> HomeSettings(ctx)
-                Route.DOCK -> DockSettings(ctx)
-                Route.DRAWER -> DrawerSettings(ctx)
-                Route.DRAWER_TAB -> TabEditor(ctx)
-                Route.THEMES -> ThemesSettings(ctx)
-                Route.CARD -> CardSettings(ctx)
-                Route.ICONS -> CardIconSettings(ctx)
-                Route.WIDGETS -> WidgetSettings(ctx)
-                Route.FONTS -> FontSettings(ctx)
-                Route.WALLPAPER -> WallpaperSettings(ctx)
-                Route.GESTURES -> GestureSettings(ctx)
-                Route.PRIVACY -> PrivacySettings(ctx)
-                Route.ABOUT -> AboutSettings(ctx)
-                Route.WIZARD -> SetupWizard(store, type, onFinish = {
-                    if (page.stack.size > 1) page.stack = page.stack.dropLast(1) else onClose()
-                })
+    Box(Modifier.fillMaxSize()) {
+        // The screen you'd go back to, waiting behind while you swipe (as it would slide in)
+        val under = stack.getOrNull(stack.size - 2)
+        if (peeking && under != null && under != Route.WIZARD) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = -size.width / 3f * (1f - 0.2f * peek)
+                        alpha = 0.4f + 0.6f * peek
+                    }
+                    .background(com.tim.launcher.CardDrawerColor),
+            ) { SettingsScreen(under, ctx, page, onClose) }
+        }
+        AnimatedContent(
+            targetState = stack,
+            modifier = Modifier.graphicsLayer {
+                val b = peek
+                if (b > 0f) {
+                    val s = 1f - 0.08f * b
+                    scaleX = s
+                    scaleY = s
+                    val away = if (peekEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+                    translationX = away * size.width * 0.18f * b
+                    shape = RoundedCornerShape(24.dp * b)
+                    clip = true
+                }
+            },
+            transitionSpec = {
+                // A new screen slides in from the right over the one it came from (which drifts left and fades); going
+                // back, the reverse
+                val forward = targetState.size >= initialState.size
+                val spec = tween<IntOffset>(360, easing = FastOutSlowInEasing)
+                ((slideInHorizontally(spec) { if (forward) it else -it / 3 } + fadeIn(tween(240))) togetherWith
+                    (slideOutHorizontally(spec) { if (forward) -it / 3 else it } + fadeOut(tween(240))))
+                    // The screen sliding over the other is drawn on top (going back, that's the one leaving)
+                    .apply { targetContentZIndex = if (forward) 1f else -1f }
+            },
+            label = "settings",
+        ) { s ->
+            // Each screen has the card's own color, so the one under it doesn't show through as they slide
+            Box(Modifier.fillMaxSize().background(com.tim.launcher.CardDrawerColor)) {
+                SettingsScreen(s.last(), ctx, page, onClose)
             }
         }
+    }
+}
+
+/** One Settings screen. */
+@Composable
+private fun SettingsScreen(route: Route, ctx: SettingsContext, page: com.tim.launcher.Page.Settings, onClose: () -> Unit) {
+    when (route) {
+        Route.MAIN -> MainSettings(ctx)
+        Route.HOME -> HomeSettings(ctx)
+        Route.DOCK -> DockSettings(ctx)
+        Route.DRAWER -> DrawerSettings(ctx)
+        Route.DRAWER_TAB -> TabEditor(ctx)
+        Route.THEMES -> ThemesSettings(ctx)
+        Route.CARD -> CardSettings(ctx)
+        Route.ICONS -> CardIconSettings(ctx)
+        Route.WIDGETS -> WidgetSettings(ctx)
+        Route.FONTS -> FontSettings(ctx)
+        Route.WALLPAPER -> WallpaperSettings(ctx)
+        Route.GESTURES -> GestureSettings(ctx)
+        Route.PRIVACY -> PrivacySettings(ctx)
+        Route.ABOUT -> AboutSettings(ctx)
+        Route.WIZARD -> SetupWizard(ctx.store, ctx.type, onFinish = {
+            if (page.stack.size > 1) page.stack = page.stack.dropLast(1) else onClose()
+        })
     }
 }
 

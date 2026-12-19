@@ -174,6 +174,8 @@ private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, d
         Box(
             Modifier
                 .fillMaxSize()
+                // (a little pulse when the card's look changes in Settings beside it)
+                .pulse(PulsePart.CARD, 0.015f)
                 .then(if (card.shadow) Modifier.shadow(30.dp, shape, clip = false, ambientColor = card.glow, spotColor = card.glow) else Modifier)
                 .clip(shape)
                 .cardFill(card)
@@ -244,6 +246,8 @@ private fun DockBar(
     val drawerClosing = LocalDrawerClosing.current
     // (closing, the drawer shrinks into the top bar instead, and the dock is simply there underneath)
     val modifier = outer.graphicsLayer { alpha = if (drawerClosing()) 1f else 1f - phase(drawerP(), 0f, 0.06f) }
+        // (a pulse when the dock's look changes in Settings beside it)
+        .pulse(PulsePart.DOCK, 0.06f)
     val look = LocalHomeLook.current
     val button = look.button
     SideEffect { drag.dockVertical = vertical }

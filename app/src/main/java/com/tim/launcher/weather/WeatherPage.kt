@@ -52,6 +52,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import com.tim.launcher.ui.fadeUp
+import com.tim.launcher.pageLate
+import com.tim.launcher.pageBarWords
+import com.tim.launcher.fromWidget
 import com.tim.launcher.ui.LocalStagger
 import com.tim.launcher.ui.Stagger
 import com.tim.launcher.cardFill
@@ -144,6 +147,9 @@ internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+          // (Opened from the top bar, this is that bar: its words change over as the page unrolls. From a widget,
+          // the bar comes in after the weather has grown out of it.)
+          Row(Modifier.fillMaxSize().pageBarWords().pageLate(), verticalAlignment = Alignment.CenterVertically) {
             RoundButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onClose)
             Text("Weather", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = com.tim.launcher.labelFont(), modifier = Modifier.padding(start = 4.dp))
             Spacer(Modifier.weight(1f))
@@ -163,10 +169,11 @@ internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
             }
             Spacer(Modifier.width(6.dp))
             RoundButton(Icons.Rounded.Refresh, if (busy) "Updating" else "Update", { Weather.refreshPlace(context, key, force = true) })
+          }
         }
 
         // Your places, to switch between
-        PlaceChips(key) { key = it }
+        Box(Modifier.pageLate()) { PlaceChips(key) { key = it } }
 
         // Switching places, the page slides over to the new one; its panels fade up one after another
         AnimatedContent(
@@ -190,7 +197,7 @@ internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
                 if (report == null) {
                     val unset = key == Weather.ME && Weather.needsSetup(context)
                     Column(
-                        Modifier.fillMaxWidth().padding(vertical = 24.dp).fadeUp().clip(Card).background(Panel).padding(vertical = 36.dp, horizontal = 16.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 24.dp).pageLate().fadeUp().clip(Card).background(Panel).padding(vertical = 36.dp, horizontal = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
@@ -225,6 +232,8 @@ internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
                     }
                 } else {
                     Current(report, key, unit, h24, accent)
+                    // (After the weather has grown out of the widget, the rest comes in)
+                    Column(Modifier.pageLate()) {
                     report.alerts.forEach { AlertCard(it, h24, report.timezone) }
                     Section { Text(WeatherText.summary(report, unit, h24), color = Q.Text, fontSize = 16.sp, lineHeight = 22.sp) }
                     RainSoon(report, accent, h24)
@@ -241,8 +250,9 @@ internal fun WeatherPage(startKey: String, onCard: Color, onClose: () -> Unit) {
                         modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                         textAlign = TextAlign.Center,
                     )
+                    }
                 }
-                Places(key, onPick = { picked = it }, onRemoved = { removed = it })
+                Box(Modifier.pageLate()) { Places(key, onPick = { picked = it }, onRemoved = { removed = it }) }
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -313,17 +323,18 @@ private fun Current(r: WeatherReport, key: String, unit: TempUnit, h24: Boolean,
     }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp)) {
         val nickname = place?.nickname?.ifBlank { null } ?: if (key == Weather.ME) "My weather" else null
-        nickname?.let { Text(it, color = Q.TextDim, fontSize = 14.sp) }
-        Text(place?.label ?: r.name, color = Q.Text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+        // (Opened from a widget, all this grows out of it, and the icon flies out of the widget's)
+        nickname?.let { Text(it, color = Q.TextDim, fontSize = 14.sp, modifier = Modifier.fromWidget(icon = false)) }
+        Text(place?.label ?: r.name, color = Q.Text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fromWidget(icon = false))
         val bits = listOfNotNull(
             WeatherText.clock(System.currentTimeMillis(), r.timezone, h24),
             if (key == Weather.ME) "Your weather" else WeatherText.timeDifference(r.timezone),
             airport,
             WeatherText.elevation(r.elevationM, unit),
         )
-        Text(bits.joinToString(" • "), color = Q.TextDim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(bits.joinToString(" • "), color = Q.TextDim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp).fromWidget(icon = false))
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).fromWidget(icon = false)) {
                 Text(WeatherText.temp(r.tempC, unit), color = accent, fontSize = 76.sp, fontWeight = FontWeight.Bold, lineHeight = 80.sp)
                 Text(r.condition, color = Q.Text, fontSize = 20.sp)
                 Text(
@@ -333,7 +344,7 @@ private fun Current(r: WeatherReport, key: String, unit: TempUnit, h24: Boolean,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            WeatherIcon(r.icon, true, Modifier.size(132.dp))
+            WeatherIcon(r.icon, true, Modifier.size(132.dp).fromWidget(icon = true))
         }
     }
 }
