@@ -190,7 +190,7 @@ object SettingsSearch {
 fun SettingsSearchField(query: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(com.tim.launcher.BAR_RADIUS)
     val style = TextStyle(color = Q.Text, fontSize = 16.sp)
     Row(
         modifier

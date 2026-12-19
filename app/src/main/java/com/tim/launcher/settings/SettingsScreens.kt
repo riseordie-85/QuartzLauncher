@@ -104,9 +104,9 @@ internal fun ScreenScaffold(
             .windowInsetsPadding(WindowInsets.systemBars),
     ) {
         // (The title is in the colored bar above, and back is the back gesture: no row of its own here)
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         if (pinned != null) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = com.tim.launcher.GAP), horizontalAlignment = Alignment.CenterHorizontally) {
                 Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), content = pinned)
             }
         }
@@ -116,7 +116,8 @@ internal fun ScreenScaffold(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
+                // (panels keep the card's gap, in line with the bar above)
+                .padding(horizontal = com.tim.launcher.GAP)
                 .padding(bottom = 40.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

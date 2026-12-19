@@ -355,15 +355,15 @@ private fun CardSearchBar(
                     // melts into it at the end
                     val toBlack = 1f - phase(p, CLOSE_CONTENT_START, 1f - CLOSE_CONTENT_START)
                     val color = androidx.compose.ui.graphics.lerp(card.dock, CardDrawerColor, toBlack)
-                    drawRoundRect(color.copy(alpha = phase(p, 0f, CLOSE_MELT)), cornerRadius = CornerRadius(18.dp.toPx()))
+                    drawRoundRect(color.copy(alpha = phase(p, 0f, CLOSE_MELT)), cornerRadius = CornerRadius(BAR_RADIUS.toPx()))
                     return@drawBehind
                 }
                 val e = phase(p, 0f, 0.6f)
                 val bar = Rect(Offset.Zero, size)
                 val from = if (dock.width > 1f && dock.height > 1f && mine != Rect.Zero) dock.translate(-mine.left, -mine.top) else null
                 val r = if (from != null) androidx.compose.ui.geometry.lerp(from, bar, e) else bar
-                val startRadius = from?.let { minOf(it.width, it.height) / 2f } ?: 18.dp.toPx()
-                val radius = startRadius + (18.dp.toPx() - startRadius) * e
+                val startRadius = from?.let { minOf(it.width, it.height) / 2f } ?: BAR_RADIUS.toPx()
+                val radius = startRadius + (BAR_RADIUS.toPx() - startRadius) * e
                 val a = if (from != null) phase(p, 0f, 0.04f) else phase(p, 0f, 0.3f)
                 drawRoundRect(card.dock.copy(alpha = a), topLeft = r.topLeft, size = r.size, cornerRadius = CornerRadius(radius))
                 card.dockBorder?.let {
@@ -578,7 +578,7 @@ private fun TabRail(
             Box(
                 slideIn(i)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(CHIP_RADIUS))
                     .background(if (on) card.secondary else Color.Transparent)
                     .clickable { onSelect(t.id) }
                     .padding(vertical = 10.dp),
@@ -591,7 +591,7 @@ private fun TabRail(
             Box(
                 slideIn(tabs.size)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(CHIP_RADIUS))
                     .clickable {
                         onClose()
                         SettingsActivity.open(context, route = Route.DRAWER)
@@ -612,7 +612,7 @@ private fun TabRail(
                 Box(
                     slideIn(tabs.size + 1 + k)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(CHIP_RADIUS))
                         .clickable {
                             if (app.key == StarterApps.QUARTZ_SETTINGS) {
                                 spinScope.launch {
@@ -699,7 +699,7 @@ private fun ResultRow(icon: ImageVector, title: String, ink: Color, onClick: () 
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(CHIP_RADIUS))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

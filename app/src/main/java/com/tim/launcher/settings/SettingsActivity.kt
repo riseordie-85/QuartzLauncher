@@ -310,7 +310,7 @@ private fun SettingsBar(page: com.tim.launcher.Page.Settings, title: String, sho
                 // Out from the middle: as wide as it has grown, with its ends rounded all the way
                 val g = grow.value
                 val w = size.width * g
-                val r = 18.dp.toPx().coerceAtMost(size.height / 2f)
+                val r = com.tim.launcher.BAR_RADIUS.toPx().coerceAtMost(size.height / 2f)
                 if (w > 0f) {
                     drawRoundRect(
                         color,

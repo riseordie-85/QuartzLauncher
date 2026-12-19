@@ -114,7 +114,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private val Card = RoundedCornerShape(22.dp)
+private val Card = RoundedCornerShape(com.tim.launcher.BAR_RADIUS)
 
 /**
  * The panels on the weather page's dark card: a deep shade of the home card's first color (set by [WeatherPage]),
@@ -153,7 +153,7 @@ private fun WeatherBody(startKey: String) {
                 .fillMaxWidth()
                 .padding(start = 12.dp, end = 12.dp, top = 12.dp)
                 .height(56.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(com.tim.launcher.BAR_RADIUS))
                 // (in the secondary color, like Settings' bar)
                 .background(Q.Accent)
                 .padding(start = 20.dp, end = 6.dp),
@@ -164,14 +164,14 @@ private fun WeatherBody(startKey: String) {
             // (No back button: back is the back gesture)
             Text("Weather", color = Q.OnAccent, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = com.tim.launcher.labelFont())
             Spacer(Modifier.weight(1f))
-            Row(Modifier.clip(CircleShape).background(Q.OnAccent.copy(alpha = 0.12f))) {
+            Row(Modifier.clip(RoundedCornerShape(com.tim.launcher.SMALL_RADIUS)).background(Q.OnAccent.copy(alpha = 0.12f))) {
                 TempUnit.entries.forEach { u ->
                     Text(
                         u.label,
                         color = if (u == unit) Q.OnAccent else Q.OnAccent.copy(alpha = 0.7f),
                         fontWeight = if (u == unit) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(com.tim.launcher.SMALL_RADIUS))
                             .background(if (u == unit) Q.OnAccent.copy(alpha = 0.2f) else Color.Transparent)
                             .clickable { store.set(S.weatherUnits, value = u) }
                             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -228,7 +228,7 @@ private fun WeatherBody(startKey: String) {
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
                                     .padding(top = 16.dp)
-                                    .clip(CircleShape)
+                                    .clip(RoundedCornerShape(com.tim.launcher.CHIP_RADIUS))
                                     .background(Q.Accent)
                                     .clickable {
                                         if (unset) {
@@ -307,7 +307,8 @@ private fun PlaceChips(key: String, onPick: (String) -> Unit) {
     remember { WeatherPlaces.load(context); true }
     val places = listOf(Weather.ME to "My weather") + WeatherPlaces.list.map { it.key to it.title }
     if (places.size < 2) return
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // (the card's gap below the bar and from its edges, and between chips)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = com.tim.launcher.GAP, end = com.tim.launcher.GAP, top = com.tim.launcher.GAP), horizontalArrangement = Arrangement.spacedBy(com.tim.launcher.GAP)) {
         places.forEach { (k, title) ->
             Text(
                 title,
@@ -315,7 +316,7 @@ private fun PlaceChips(key: String, onPick: (String) -> Unit) {
                 fontSize = 14.sp,
                 maxLines = 1,
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(com.tim.launcher.CHIP_RADIUS))
                     .background(if (k == key) Q.Accent else Panel)
                     .clickable { onPick(k) }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -453,7 +454,7 @@ private fun RadarCard(r: WeatherReport, accent: Color) {
         }
     }
     Section("Radar") {
-        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1.3f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF14131C))) {
+        BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1.3f).clip(RoundedCornerShape(8.dp)).background(Color(0xFF14131C))) {
             val wPx = constraints.maxWidth.toFloat()
             val hPx = constraints.maxHeight.toFloat()
             val density = androidx.compose.ui.platform.LocalDensity.current.density
@@ -720,7 +721,7 @@ private fun Places(current: String, onPick: (String) -> Unit, onRemoved: (String
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(com.tim.launcher.CHIP_RADIUS))
                     .background(if (p.key == current) Q.GlassStrong else Color.Transparent)
                     .clickable { onPick(p.key) }
                     .padding(horizontal = 8.dp, vertical = 8.dp),
@@ -759,7 +760,7 @@ private fun Places(current: String, onPick: (String) -> Unit, onRemoved: (String
         }
         if (!adding) {
             Row(
-                Modifier.clip(CircleShape).background(Q.GlassStrong).clickable { adding = true }.padding(horizontal = 14.dp, vertical = 8.dp),
+                Modifier.clip(RoundedCornerShape(com.tim.launcher.CHIP_RADIUS)).background(Q.GlassStrong).clickable { adding = true }.padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, tint = Q.Text, modifier = Modifier.size(18.dp))

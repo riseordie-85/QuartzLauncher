@@ -96,7 +96,7 @@ object Q {
     val Scrim = Color(0x8C0B0A12)
     val Danger = Color(0xFFE5534B)
 
-    val PanelShape = RoundedCornerShape(24.dp)
+    val PanelShape = RoundedCornerShape(com.tim.launcher.BAR_RADIUS)
     val ChipShape = RoundedCornerShape(14.dp)
 }
 

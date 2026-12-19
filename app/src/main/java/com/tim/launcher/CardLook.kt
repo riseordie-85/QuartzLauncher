@@ -86,6 +86,23 @@ import kotlin.math.sqrt
 /** How rounded the home card is. */
 val CARD_RADIUS = 28.dp
 
+/**
+ * The one gap used everywhere on a card: between things, and between them and the card's edge (the top bar, the
+ * widgets, the drawer's search bar, Settings' and the weather page's bars, chips and panels all keep it).
+ */
+val GAP = 12.dp
+
+/**
+ * Corners get rounder with size, and anything sitting [GAP] in from the card's edge follows the card's curve
+ * (the card's radius less the gap), so the corners nest:
+ * - bars, panels and widgets: [BAR_RADIUS];
+ * - chips, tabs and rows (about 40dp tall): [CHIP_RADIUS];
+ * - small toggles (about 36dp): [SMALL_RADIUS].
+ */
+val BAR_RADIUS = CARD_RADIUS - GAP
+val CHIP_RADIUS = 12.dp
+val SMALL_RADIUS = 10.dp
+
 /** How long opening and closing the drawer card take, from first move to the last letter settling. */
 const val DRAWER_OPEN_MS = 640
 const val DRAWER_CLOSE_MS = 340
@@ -472,7 +489,7 @@ fun CardTopBar(bar: TopBar, onSearch: () -> Unit, onBounds: (Rect) -> Unit = {},
             .height(56.dp)
             .onGloballyPositioned { onBounds(it.boundsInRoot()) }
             .pulse(PulsePart.TOP_BAR, 0.04f)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(BAR_RADIUS))
             .background(Color.Black)
             .then(
                 when {

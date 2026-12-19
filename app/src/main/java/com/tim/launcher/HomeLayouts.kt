@@ -185,17 +185,19 @@ private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, d
             CompositionLocalProvider(LocalLabelColor provides card.onCard) {
                 Column(Modifier.fillMaxSize()) {
                     CardTopBar(card.topBar, look.openSearch, look.onTopBarBounds, card.searchBeside)
-                    val pad = 10.dp
+                    // The pages keep the card's gap from its edge and from the top bar: widgets (each inset by its
+                    // own pad) line up with the top bar, and icons sit in their cells inside the same edges
+                    val pad = GAP - WIDGET_PAD
                     when (look.dockPosition) {
                         DockPosition.LEFT -> Row(Modifier.weight(1f).fillMaxWidth()) {
                             DockBar(dock, vertical = true, vm, drag, DockPosition.LEFT, outer = Modifier.padding(start = 12.dp).padding(vertical = 14.dp), inner = Modifier)
-                            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = pad), content = content)
+                            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = pad).padding(top = pad), content = content)
                         }
                         DockPosition.RIGHT -> Row(Modifier.weight(1f).fillMaxWidth()) {
-                            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = pad), content = content)
+                            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = pad).padding(top = pad), content = content)
                             DockBar(dock, vertical = true, vm, drag, DockPosition.RIGHT, outer = Modifier.padding(end = 12.dp).padding(vertical = 14.dp), inner = Modifier)
                         }
-                        DockPosition.NONE -> Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = pad)) {
+                        DockPosition.NONE -> Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = pad).padding(top = pad)) {
                             Column(Modifier.weight(1f).fillMaxWidth(), content = content)
                             if (look.button != null) {
                                 Box(
@@ -205,10 +207,10 @@ private fun CardFrame(card: CardStyle, dock: List<SlotRef>, vm: HomeViewModel, d
                             }
                         }
                         else -> {
-                            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = pad), content = content)
+                            Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = pad).padding(top = pad), content = content)
                             DockBar(
                                 dock, vertical = false, vm, drag, DockPosition.BOTTOM,
-                                outer = Modifier.padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 14.dp),
+                                outer = Modifier.padding(horizontal = 8.dp).padding(top = 4.dp, bottom = GAP),
                                 inner = Modifier,
                             )
                         }

@@ -242,7 +242,7 @@ internal class Plan(w: Dp, h: Dp, pw: Float, ph: Float) {
 }
 
 /** How round a widget's panel is. */
-internal val WIDGET_RADIUS = 24.dp
+internal val WIDGET_RADIUS = BAR_RADIUS
 
 /**
  * The panel behind a widget: a rounded panel like the dock, in its color and with its border (on the home card).
