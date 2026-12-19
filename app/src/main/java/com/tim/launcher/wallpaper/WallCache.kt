@@ -37,10 +37,15 @@ object WallCache {
 
     // ---- Images ----
 
-    /** Longest side a saved wallpaper image keeps; plenty for a 2448 px screen, and about 20 MB in memory. */
-    const val MAX_IMAGE = 2560
+    /**
+     * The most a saved wallpaper image keeps: its longest side (what a phone's graphics can draw in one go), and its
+     * pixels (about 48 MB in memory). A picture is only made smaller past these, so a 4K wallpaper stays 4K: the
+     * old 2560 px limit left a tall picture about 1440 px wide, stretched half again to fill an unfolded Fold.
+     */
+    const val MAX_IMAGE = 4096
+    private const val MAX_PIXELS = 12_000_000
 
-    private val images = object : LruCache<String, Bitmap>(48 * 1024 * 1024) {
+    private val images = object : LruCache<String, Bitmap>(64 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
 
@@ -60,24 +65,33 @@ object WallCache {
     }
 
     /**
-     * Copies a picked photo into Quartz's private folder, scaled down to [MAX_IMAGE] and turned upright. It never
-     * leaves the phone. Calls back on the main thread with the new file's name, or null if it couldn't be read.
+     * Copies a picked photo into Quartz's private folder, turned upright, and made smaller only if it's past
+     * [MAX_IMAGE] or [MAX_PIXELS]. A PNG or WebP (art with flat colors and crisp edges) is kept as a PNG, with no
+     * loss; a photo is kept as a high quality JPEG. It never leaves the phone. Calls back on the main thread with the
+     * new file's name, or null if it couldn't be read.
      */
     fun importImage(context: Context, uri: Uri, done: (String?) -> Unit) {
         val app = context.applicationContext
         worker.execute {
             val name = runCatching {
                 val source = ImageDecoder.createSource(app.contentResolver, uri)
+                var lossless = false
                 val bmp = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                    val longest = max(info.size.width, info.size.height)
-                    if (longest > MAX_IMAGE) {
-                        val s = MAX_IMAGE.toFloat() / longest
-                        decoder.setTargetSize((info.size.width * s).roundToInt(), (info.size.height * s).roundToInt())
-                    }
+                    lossless = info.mimeType.let { it == "image/png" || it == "image/webp" || it == "image/gif" }
+                    val w = info.size.width
+                    val h = info.size.height
+                    val s = minOf(
+                        1f,
+                        MAX_IMAGE.toFloat() / max(w, h),
+                        kotlin.math.sqrt(MAX_PIXELS.toFloat() / (w.toFloat() * h)),
+                    )
+                    if (s < 1f) decoder.setTargetSize((w * s).roundToInt(), (h * s).roundToInt())
                     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 }
-                val name = "img_${System.currentTimeMillis()}.jpg"
-                FileOutputStream(WallStore.imageFile(app, name)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                val name = "img_${System.currentTimeMillis()}.${if (lossless) "png" else "jpg"}"
+                FileOutputStream(WallStore.imageFile(app, name)).use {
+                    if (lossless) bmp.compress(Bitmap.CompressFormat.PNG, 100, it) else bmp.compress(Bitmap.CompressFormat.JPEG, 97, it)
+                }
                 images.put(name, if (bmp.config == Bitmap.Config.ARGB_8888) bmp else bmp.copy(Bitmap.Config.ARGB_8888, false) ?: bmp)
                 Diag.log("Wallpaper image saved: ${bmp.width}×${bmp.height}")
                 name

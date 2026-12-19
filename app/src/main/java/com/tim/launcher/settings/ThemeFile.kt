@@ -22,7 +22,7 @@ import org.json.JSONObject
  * { "format": "quartz-launcher-theme", "version": 2, "name": "Crystal",
  *   "settings": { "card.tint": "DARK", ... },          // setting id → value, as Settings stores it
  *   "wallpaper": { "main": {…}, "cover": {…}, "mode": "separate" },   // cover and mode only for a separate cover
- *   "images": { "img_1.jpg": "<base64 JPEG>" },         // the wallpaper's photo, if it has one
+ *   "images": { "img_1.jpg": "<base64 JPEG or PNG>" },  // the wallpaper's photo, if it has one
  *   "fonts": { "Outfit-Bold.ttf": "<base64>" } }         // fonts you added, if the theme uses any
  * ```
  * A theme kept in the app names its photo and fonts instead ("assetImages", "assetFonts": files in assets/themes/files).
@@ -189,7 +189,9 @@ object ThemeFile {
         imageNames.forEach { old ->
             runCatching {
                 val bytes = image(old)
-                val fresh = "img_${System.currentTimeMillis()}_${renamed.size}.jpg"
+                // (Keeping its kind: a PNG stays a PNG)
+                val ext = old.substringAfterLast('.', "jpg").lowercase().takeIf { it == "png" || it == "jpg" || it == "jpeg" || it == "webp" } ?: "jpg"
+                val fresh = "img_${System.currentTimeMillis()}_${renamed.size}.$ext"
                 WallStore.imageFile(context, fresh).writeBytes(bytes)
                 renamed[old] = fresh
             }
